@@ -21,12 +21,14 @@ import base64
 import hashlib
 import json
 import re
+import threading
 import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import napcat_launch, napcat_setup, qq
+from . import config, napcat_launch, napcat_setup, qq
+from .login_session import LoginFSM, QrLedger, PROTECTED_STAGES
 
 _NAPCAT_DIR_FALLBACK = (Path(__file__).resolve().parent.parent)
 
@@ -37,6 +39,17 @@ _LAST_REFRESH = {"ts": 0.0}
 _LOGIN = {"ok": False, "ts": 0.0}
 _ACCOUNTS = {"list": [], "ts": 0.0}
 _RECOVER = {"ts": 0.0, "result": None}
+_SESSION_LOCK = threading.RLock()
+_QR_TTL = 90
+_CORE_GRACE_S = 28
+_LEDGER: QrLedger | None = None
+_FSM: LoginFSM | None = None
+_RECORD = {"stage": "", "reason": "", "generation": 0}
+_EVENTS: list[dict] = []
+_ACTION = {"recovering": False, "starting": False, "last_refresh_try": 0.0,
+           "refresh_failures": 0, "last_error": "", "last_action_ts": 0.0,
+           "controller_thread": None}
+_SETUP_CACHE = {"data": None, "ts": 0.0}
 _ALREADY_LOGGED_IN = re.compile(r"已登录|无法重复登录|already\s*logged|重复登录", re.I)
 
 _PHASE_TEXT = {
@@ -73,7 +86,7 @@ def _webui_reachable() -> bool:
     import socket
     _, port, _ = _cfg()
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=1.5):
+        with socket.create_connection(("127.0.0.1", port), timeout=0.35):
             return True
     except OSError:
         return False
@@ -173,8 +186,9 @@ def _qr_pick(webui: dict | None) -> tuple[str, str, str, int]:
 
 # ---------------------------------------------------------------- 登录态
 def _onebot_login() -> bool:
-    """OneBot /get_login_info 是登录成功的权威判据；1.5s 内复用结果避免轮询拖慢页面。"""
-    if time.time() - _LOGIN["ts"] < 1.5:
+    """OneBot /get_login_info 是权威判据；离线时短暂复用，避免每秒空等超时。"""
+    ttl = 1.5 if _LOGIN.get("ok") else 2.5
+    if time.time() - _LOGIN["ts"] < ttl:
         return _LOGIN["ok"]
     try:
         ok = qq.online()
@@ -185,203 +199,326 @@ def _onebot_login() -> bool:
 
 
 # ---------------------------------------------------------------- 对外：状态快照
-def status() -> dict:
-    setup = napcat_setup.status()
-    # 直接探一次 WebUI，不依赖端口快照，避免刚启动/探测抖动时误判成"未运行"
+def _session_path() -> Path:
+    return config.state("login_session.json")
+
+
+def _events_path() -> Path:
+    return config.state("login_events.jsonl")
+
+
+def _init_session() -> None:
+    global _LEDGER, _FSM
+    if _LEDGER is not None and _FSM is not None:
+        return
+    saved = config.read_json(_session_path(), {}) or {}
+    _LEDGER = QrLedger(saved.get("qr") or {})
+    _FSM = LoginFSM(qr_ttl=_QR_TTL, core_grace_s=_CORE_GRACE_S)
+
+
+def _append_event(event: dict) -> None:
+    """Append a tiny local diagnostic event; never store QR text or credentials."""
+    clean = {k: event.get(k) for k in ("ts", "stage", "reason", "raw_phase", "action",
+                                       "onebot_online", "webui_is_login", "qr_generation", "message") if k in event}
+    _EVENTS.append(clean)
+    if len(_EVENTS) > 120:
+        del _EVENTS[:-120]
+    try:
+        p = _events_path(); p.parent.mkdir(parents=True, exist_ok=True)
+        if p.is_file() and p.stat().st_size > 400_000:
+            rows = p.read_text(encoding="utf-8", errors="replace").splitlines()[-500:]
+            with p.open("w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(rows) + "\n")
+                f.write(json.dumps(clean, ensure_ascii=False, separators=(",", ":")) + "\n")
+        else:
+            with p.open("a", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(clean, ensure_ascii=False, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
+def _persist_session(now: float) -> None:
+    try:
+        config.write_json(_session_path(), {"version": 1, "updated_at": int(now),
+                                            "qr": _LEDGER.snapshot()})
+    except Exception:
+        pass
+
+
+def _qr_pick_live(webui: dict | None) -> tuple[str, str, str, int]:
+    """Return image/key/source/age_hint; age is finally owned by QrLedger."""
+    cache_img, _cache_key, cache_age = _cache_qr()
+    text = str((webui or {}).get("qrcodeurl") or "")
+    if text:
+        image = _render_text(text)
+        if image:
+            # The official cache normally contains the same QR. Its mtime is
+            # the only reliable birth hint after a process restart; subsequent
+            # content changes always start a fresh lease in QrLedger.
+            return image, hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], "本机渲染", cache_age
+    if cache_img:
+        img, key, age = _cache_qr()
+        return img, key, "NapCat 二维码", age
+    return "", "", "", 0
+
+
+def _collect_status(now: float | None = None, refresh_setup: bool = False) -> dict:
+    """Read NapCat/OneBot and evaluate policy without changing external state."""
+    now = float(now or time.time())
+    _init_session()
+    # 静态安装信息无需每 1.5 秒重读磁盘和串行探测两个端口；短缓存由后台
+    # 控制器持续刷新。首次调用可能稍慢，之后状态请求保持本地即时响应。
+    if _SETUP_CACHE["data"] is None or (refresh_setup and now - _SETUP_CACHE["ts"] > 8):
+        _SETUP_CACHE["data"] = napcat_setup.status(); _SETUP_CACHE["ts"] = now
+    setup = dict(_SETUP_CACHE["data"])
     webui_ok = _webui_reachable()
-    setup["webui_online"] = bool(setup["webui_online"] or webui_ok)
-    setup["running"] = bool(setup["running"] or webui_ok)
-    webui = None
-    webui_err = ""
+    setup["webui_online"] = bool(webui_ok)
+    try:
+        import socket
+        with socket.create_connection(("127.0.0.1", int(setup.get("onebot_port") or 3000)), timeout=0.18):
+            setup["onebot_online"] = True
+    except OSError:
+        setup["onebot_online"] = False
+    setup["running"] = bool(webui_ok or setup["onebot_online"])
+    webui = None; webui_err = ""
     if webui_ok:
         try:
-            r = _api("/api/QQLogin/CheckLoginStatus")
+            r = _api("/api/QQLogin/CheckLoginStatus", timeout=3)
             if r.get("code") == 0:
                 webui = r.get("data") or {}
             else:
                 webui_err = str(r.get("message") or "")[:120]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             webui_err = type(e).__name__
-
     login_error = str((webui or {}).get("loginError") or "")
-    # v3.6.0：QQ 核心其实已登录时 NapCat 会回「当前账号已登录,无法重复登录」，
-    # 但 WebUI isLogin 仍是 false、OneBot 3000 也没起 —— 旧版会一直展示一张
-    # 扫了也必然失败的二维码，用户手机点了确认也永远「登录不成功」。
     already_logged_in = bool(_ALREADY_LOGGED_IN.search(login_error))
     webui_is_login = bool((webui or {}).get("isLogin"))
-    onebot_online = setup["onebot_online"] or _onebot_login()
-    is_login = onebot_online or webui_is_login
-    image, key, source, age = ("", "", "", 0) if is_login else _qr_pick(webui)
-    if already_logged_in and not onebot_online:
-        # 这张码扫了只会得到「无法重复登录」，不要给用户看
-        image, key, source = "", "", ""
-    # 缓存图超过 3 分钟基本已过期，绝不展示给用户扫（否则会一直提示"二维码失效"）。
-    # v3.6.0 更重要的一条：NapCat / WebUI 根本没在线时，本机缓存里那张码是**死码** ——
-    # 没有进程在等扫码确认，用户手机点同意也不会有任何反应。旧版在 NapCat 退出后
-    # 仍把缓存图渲染成「等待扫码」，正是「明明同意了却一直没登录」的另一半原因。
-    qr_offline_discarded = False
-    if image and source == "NapCat 二维码" and not webui_ok:
-        qr_offline_discarded = True
-    qr_stale = False
-    if image and source == "NapCat 二维码" and (age > 180 or qr_offline_discarded):
-        image, key, source, qr_stale = "", "", "", True
+    # 端口都没开时不必等 /get_login_info 超时；端口已开才验证真实登录态。
+    if setup.get("onebot_online"):
+        onebot_online = bool(_onebot_login())
+    else:
+        onebot_online = False
+        _LOGIN.update(ok=False, ts=time.time())
+    raw_phase = str((webui or {}).get("loginPhase") or "")
+    qr_accepted = bool((webui or {}).get("qrLoginAccepted"))
+    account_conflict = already_logged_in and not str((webui or {}).get("qrcodeurl") or "")
 
-    # 二维码陈旧时自动向 QQ 申请新的（节流：60s 内最多一次），不需要用户去 NapCat 里刷新
-    auto_refreshed = False
-    if not is_login and not already_logged_in and setup["running"] and (not image or age > 100):
-        if time.time() - _LAST_REFRESH["ts"] > 60 and _webui_reachable():
-            _LAST_REFRESH["ts"] = time.time()
+    image, key, source, age_hint = ("", "", "", 0)
+    if not onebot_online and not account_conflict:
+        image, key, source, age_hint = _qr_pick_live(webui)
+    with _SESSION_LOCK:
+        obs = _LEDGER.observe(key, now, age_hint)
+        if obs.get("changed"):
+            _ACTION["refresh_failures"] = 0; _ACTION["last_error"] = ""
+            _persist_session(now)
+            _append_event({"ts": int(now), "stage": "qr_changed", "action": "new_qr",
+                           "qr_generation": obs["generation"], "message": f"新二维码已记录，缓存年龄提示 {int(age_hint)} 秒"})
+        sample = {"installed": setup.get("installed", True), "running": setup.get("running"),
+                  "raw_phase": raw_phase, "qr_accepted": qr_accepted, "onebot_online": onebot_online,
+                  "webui_is_login": webui_is_login, "account_conflict": account_conflict,
+                  "has_qr": bool(image and key), "qr_key": key, "qr_age_s": obs["age_s"],
+                  "qr_generation": obs["generation"], "recovering": _ACTION["recovering"],
+                  "starting": _ACTION["starting"]}
+        snap = _FSM.observe(sample, now)
+        if (_RECORD["stage"], _RECORD["reason"], _RECORD["generation"]) != (snap.stage, snap.reason, snap.qr_generation):
+            _RECORD.update(stage=snap.stage, reason=snap.reason, generation=snap.qr_generation)
+            _append_event({"ts": int(now), "stage": snap.stage, "reason": snap.reason,
+                           "raw_phase": raw_phase, "onebot_online": onebot_online,
+                           "webui_is_login": webui_is_login, "qr_generation": snap.qr_generation,
+                           "message": snap.stage_text})
+
+    if _ACCOUNTS["ts"] == 0 or now - _ACCOUNTS["ts"] > 30:
+        if webui is not None:
             try:
-                _api("/api/QQLogin/RefreshQRcode", timeout=6)
-                auto_refreshed = True
+                acc = _api("/api/QQLogin/GetQuickLoginListNew", timeout=3).get("data") or []
+                _ACCOUNTS["list"] = [{"uin": str(x.get("uin") or ""), "nick": str(x.get("nickName") or ""),
+                                      "quick": bool(x.get("isQuickLogin"))}
+                                     for x in acc if isinstance(x, dict) and x.get("uin")]
             except Exception:
                 pass
-
-    # 快速登录清单 30s 内复用，避免每 1.5s 轮询都打两次 WebUI 接口拖慢页面
-    if time.time() - _ACCOUNTS["ts"] > 30 and webui is not None:
-        try:
-            acc = _api("/api/QQLogin/GetQuickLoginListNew", timeout=3).get("data") or []
-            _ACCOUNTS["list"] = [{"uin": str(x.get("uin") or ""), "nick": str(x.get("nickName") or ""),
-                                  "quick": bool(x.get("isQuickLogin"))}
-                                 for x in acc if isinstance(x, dict) and x.get("uin")]
-            _ACCOUNTS["ts"] = time.time()
-        except Exception:
-            pass
+            _ACCOUNTS["ts"] = now
     accounts = list(_ACCOUNTS["list"])
     quick_uin = next((a["uin"] for a in accounts if a.get("quick") and a["uin"].isdigit()), "")
     if not quick_uin:
-        quick_uin = (local_quick_uins() or [""])[0]  # 网关没起来时也能给出免扫码入口
-    # 「当前账号已登录,无法重复登录」+ 根本没有二维码 = 电脑上 QQ 客户端已占用该账号，
-    # 这时反复自动恢复只会一直撞同一堵墙，应引导用户换号 / 退出电脑 QQ。
-    account_conflict = already_logged_in and not str((webui or {}).get("qrcodeurl") or "")
-    # 自动恢复只在「确实卡住且还有救」时触发；有保存凭证但 QQ 尚未登录时只给手动按钮。
-    need_recover = (not onebot_online) and (already_logged_in or webui_is_login) and not account_conflict
-    can_recover = (not onebot_online) and (already_logged_in or webui_is_login or bool(quick_uin))
+        quick_uin = (local_quick_uins() or [""])[0]
 
-    phase = str((webui or {}).get("loginPhase") or "")
-    qr_accepted = bool((webui or {}).get("qrLoginAccepted"))
-    if is_login:
-        phase_text = "登录成功"
-    elif qr_accepted:
-        phase_text = "已扫码，请在手机上确认登录"
-    else:
-        phase_text = _PHASE_TEXT.get(phase, "等待扫码" if image else "等待二维码")
-
-    hint = ""
-    recover_hint = ""
-    if account_conflict:
-        hint = ("当前 QQ 已经在**电脑上的 QQ 客户端**登录，NapCat 不能重复登录同一个账号，"
-                "所以手机点了确认也不会成功、页面还会一直显示未登录。"
-                "请点上方「退出登录 / 换 QQ 扫码」用另一个 QQ 扫码；"
-                "或者先退出电脑 QQ 客户端，再点「一键恢复登录」。")
-        recover_hint = "已退出电脑 QQ，重新恢复登录"
-    elif need_recover:
-        hint = ("QQ 其实已经登录了，但群文件接口（OneBot 3000）没启动，所以电脑上一直显示未登录。"
-                "不要再扫这张码（会提示「无法重复登录」）；点下方「一键恢复登录」即可，"
-                "程序会自动用已保存的凭证恢复，必要时重启 NapCat。")
-        recover_hint = "一键恢复登录（自动用已保存凭证 / 重启 NapCat，约 10~30 秒）"
-    elif not setup["installed"]:
-        hint = "本机还没检测到 NapCat。请先双击 install.bat（或 tools/setup_napcat.bat）完成安装与配置。"
-    elif is_login and not onebot_online:
-        hint = "QQ 已登录，群文件接口仍在启动，稍等几秒即可自动恢复。"
-    elif not setup["running"]:
-        hint = ("NapCat 未运行，页面会自动拉起并生成全新二维码；若没反应，点「刷新二维码」。"
-                + ("已丢弃本机缓存的旧二维码（没有进程在等确认，扫了也不会有反应）。"
-                   if qr_offline_discarded else ""))
-    elif not image:
-        hint = ("旧二维码已过期，正在向 QQ 申请新码…" if (qr_stale or auto_refreshed)
-                else "暂时没有可用二维码，点「刷新二维码」让 QQ 重新生成一张。")
-    elif not setup["webui_online"]:
-        hint = "已通过 NapCat 本机二维码缓存直出，扫码与刷新都在本页完成。"
-
-    return {
-        "ok": True,
-        "napcat_installed": setup["installed"],
-        "napcat_running": setup["running"],
-        "need_start": not setup["running"],
-        "webui_online": setup["webui_online"],          # 兼容旧字段，仅表示网关端口
-        "onebot_online": setup["onebot_online"],
-        "is_login": is_login,
-        "phase": phase, "phase_text": phase_text,
-        "qr_image": image, "qr_key": key, "qr_source": source, "qr_age_s": age,
-        "qr_stale": qr_stale, "qr_auto_refreshed": auto_refreshed,
-        "qr_offline_discarded": qr_offline_discarded,
-        "qr_login_accepted": qr_accepted,
-        "login_error": login_error,
-        "already_logged_in": already_logged_in,
-        "account_conflict": account_conflict,
-        "need_recover": need_recover,
-        "can_recover": can_recover,
-        "quick_uin": quick_uin,
-        "recover_hint": recover_hint,
-        "accounts": accounts,
-        "local_uins": local_quick_uins(),
-        "hint": hint,
-        "setup": setup,
-        "webui_error": webui_err,
-        "updated_at": datetime.now().strftime("%H:%M:%S"),
+    visible = bool(snap.qr_visible and image)
+    stage = snap.stage; reason = snap.reason
+    hints = {
+        "stopped": "点「启动并生成二维码」即可开始；本机保存过凭证时也可在更多中选择免扫码登录。",
+        "requesting_qr": "正在等待 QQ 返回一张全新的二维码，通常只需几秒。",
+        "qr_expired": "旧二维码已超过有效期，不会再显示给手机扫描；后台正在申请新码。",
+        "scanned": "手机已识别二维码，请在手机上点「确认登录」。此阶段不会更换二维码。",
+        "confirming": "手机已确认，正在等待 QQ 完成凭证验证。请保持窗口打开。",
+        "logging_in": "QQ 正在完成登录，请稍候；此时不会重启 NapCat。",
+        "onebot_starting": "QQ 已登录，正在启动群文件接口。这是正常阶段，不会重新要求扫码。",
+        "attention": "自动处理未成功，请根据下方提示更换二维码、恢复接口或换号。",
     }
+    hint = hints.get(stage, "")
+    if stage == "qr_ready":
+        hint = "用手机 QQ 扫描上方二维码，并在手机上点「确认登录」。"
+    if snap.reason == "account_conflict":
+        hint = "当前 QQ 已在电脑 QQ 客户端登录，NapCat 不能重复登录同一账号。请换号扫码，或退出电脑 QQ 后恢复登录。"
+    if snap.reason == "not_installed":
+        hint = "本机尚未安装 NapCat。请先运行安装器或 tools/setup_napcat.bat。"
+    if snap.reason == "interface_failed":
+        hint = "QQ 已登录，但群文件接口自动恢复后仍未就绪。可不扫码重试一次，或明确选择重新换号扫码。"
+    elif snap.reason == "interface_stuck":
+        hint = "群文件接口启动时间超过预期，后台将只执行一次受控恢复，不会重新生成二维码。"
+    if _ACTION.get("last_error"):
+        hint = _ACTION["last_error"]
+
+    is_login = bool(onebot_online or webui_is_login)
+    need_recover = reason in {"interface_stuck", "interface_failed"} and not onebot_online
+    can_recover = bool(quick_uin and not onebot_online)
+    session = snap.as_dict()
+    session.update({"last_error": _ACTION.get("last_error") or "",
+                    "refresh_failures": _ACTION.get("refresh_failures", 0),
+                    "controller_action": _ACTION.get("action", ""), "events": list(_EVENTS[-12:])})
+    return {
+        "ok": True, "napcat_installed": setup.get("installed"), "napcat_running": setup.get("running"),
+        "need_start": not setup.get("running"), "webui_online": setup.get("webui_online"),
+        "onebot_online": onebot_online, "is_login": is_login, "phase": raw_phase or stage,
+        "phase_text": snap.stage_text, "qr_image": image if visible else "", "qr_key": key,
+        "qr_source": source, "qr_age_s": obs["age_s"], "qr_expires_in_s": snap.qr_expires_in_s,
+        "qr_stale": stage == "qr_expired",
+        "qr_auto_refreshed": bool(_ACTION.get("action") == "refresh_qr" and now - _ACTION.get("last_action_ts", 0) < 5),
+        "qr_offline_discarded": False, "qr_login_accepted": qr_accepted, "login_error": login_error,
+        "already_logged_in": already_logged_in, "account_conflict": account_conflict,
+        "need_recover": need_recover, "can_recover": can_recover, "quick_uin": quick_uin,
+        "recover_hint": "", "accounts": accounts, "local_uins": local_quick_uins(),
+        "hint": hint, "setup": setup, "webui_error": webui_err,
+        "updated_at": datetime.now().strftime("%H:%M:%S"), "session": session}
+
+
+def status() -> dict:
+    """Read-only status endpoint; background controller owns all automatic actions."""
+    return _collect_status()
+
+
+def controller_tick(now: float | None = None, status_func=None, refresh_func=None,
+                    recover_func=None) -> dict:
+    """One controller pass. Injectable functions make policy deterministic in tests."""
+    now = float(now or time.time())
+    _init_session()
+    d = status_func(now) if status_func else _collect_status(now, refresh_setup=True)
+    snap = d.get("session") or {}; action = ""
+    stage, reason = snap.get("stage"), snap.get("reason")
+    if stage == "qr_expired" and now - _ACTION.get("last_refresh_try", 0) >= 12:
+        if _ACTION.get("refresh_failures", 0) < 2:
+            _ACTION.update(last_refresh_try=now, action="refresh_qr", last_action_ts=now, starting=True)
+            _append_event({"ts": int(now), "stage": stage, "action": "refresh_qr", "message": "二维码到期，后台申请新码"})
+            try:
+                r = (refresh_func or (lambda: refresh_qrcode(auto_start=True)))()
+                if not r.get("ok"):
+                    _ACTION["refresh_failures"] += 1; _ACTION["last_error"] = str(r.get("error") or "刷新二维码失败")
+                action = "refresh_qr"
+            finally:
+                _ACTION["starting"] = False
+        else:
+            _FSM.refresh_failed = True; _FSM.reason = "refresh_failed"
+            _ACTION["last_error"] = "连续两次未能取得新二维码。请点「重新开始扫码」，或改用免扫码登录。"
+    elif (stage == "onebot_starting" and reason == "interface_stuck"
+          and not snap.get("auto_recovery_used") and not _FSM.auto_recovery_used):
+        with _SESSION_LOCK:
+            _FSM.note_recovery(now)
+        _ACTION.update(recovering=True, action="recover_interface", last_action_ts=now)
+        _append_event({"ts": int(now), "stage": stage, "action": "recover_interface", "message": "接口启动超过宽限期，执行一次受控恢复"})
+        try:
+            r = (recover_func or (lambda: recover(auto=True)))()
+            action = "recover_interface"
+            if not r.get("ok") or not r.get("onebot_online"):
+                _ACTION["last_error"] = str(r.get("error") or "群文件接口自动恢复未成功")
+        finally:
+            _ACTION["recovering"] = False
+    return {"stage": stage, "action": action, "session": snap}
+
+
+def controller_loop() -> None:
+    """Daemon loop started by server.main(); status polling never triggers actions."""
+    while True:
+        try:
+            controller_tick()
+        except Exception as e:
+            _ACTION["last_error"] = f"登录控制器异常：{type(e).__name__}"
+            _append_event({"ts": int(time.time()), "stage": "controller_error", "message": _ACTION["last_error"]})
+        time.sleep(1.0)
 
 
 # ---------------------------------------------------------------- 对外：刷新 / 拉起
-def refresh_qrcode(auto_start: bool = True) -> dict:
-    """刷新二维码：NapCat 没跑就自动拉起，跑着就向 QQ 申请新码，然后等待新码出现。
-
-    这是「二维码可以直接刷新」的唯一入口，全程不要求用户打开 NapCat 控制台。
-    """
-    global _QR
-    setup = napcat_setup.status()
-    webui_ok = _webui_reachable()
-    started = False
-    if not (setup["running"] or webui_ok):
-        if not auto_start:
-            return {"ok": False, "error": "NapCat 未运行"}
-        if not setup["installed"]:
-            return {"ok": False, "error": "未检测到 NapCat 运行时，请先双击 install.bat 完成安装",
-                    "need_install": True}
-        from . import napcat_launch
-        r = napcat_launch.start(timeout=40)
-        if not r.get("ok"):
-            return {"ok": False, "error": str(r.get("error") or "启动 NapCat 失败")[:200],
-                    "need_install": False}
-        started = bool(r.get("started"))
-
-    # 尽力让 QQ 重新出码；WebUI 不通也没关系，NapCat 自己会刷新缓存图
-    requested = False
+def _qr_identity() -> str:
+    """Content identity for the code currently offered by NapCat."""
     if _webui_reachable():
         try:
-            _api("/api/QQLogin/RefreshQRcode", timeout=8)
-            requested = True
+            d = (_api("/api/QQLogin/CheckLoginStatus", timeout=3).get("data") or {})
+            text = str(d.get("qrcodeurl") or "")
+            if text:
+                return "web:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+            if d.get("isLogin"):
+                return "login:%s:%s" % (str(d.get("loginPhase") or ""), int(bool(d.get("isLogin"))))
+            # Gateway online but between codes: this is not a different QR.
+            return ""
         except Exception:
-            pass
-    _QR.update(text="", image="", source="", key="", ts=0.0)
-    _LAST_REFRESH["ts"] = time.time()
-    _CRED.update(token="", ts=0.0)
+            return ""
+    # Only use the cache as identity when WebUI itself is unreachable.
+    img, key, _age = _cache_qr()
+    return ("cache:" + key) if img else ""
 
-    # 等最多 12 秒让「新」二维码落盘：必须比调用前的缓存图更新，避免把过期旧图当成新码
-    before = _cache_qr()[1]
-    deadline = time.time() + 12
-    found = False
+
+def refresh_qrcode(auto_start: bool = True, force: bool = False) -> dict:
+    """Request a genuinely different QR and never reset its age by re-rendering."""
+    global _LEDGER, _FSM
+    _init_session(); now = time.time()
+    # An accepted QR is a protected transaction. A stray frontend poll (or a
+    # user tapping a stale button) must not abort the phone confirmation.
+    if _FSM.stage in PROTECTED_STAGES and not force:
+        msg = "已扫码，正在确认或启动登录，请勿更换二维码。" if _FSM.stage != "ready" else "登录已经完成。"
+        return {"ok": False, "protected": True, "stage": _FSM.stage, "error": msg}
+    setup = napcat_setup.status(); started = False
+    if not (setup.get("running") or _webui_reachable()):
+        if not auto_start:
+            return {"ok": False, "error": "NapCat 未运行"}
+        if not setup.get("installed"):
+            return {"ok": False, "error": "未检测到 NapCat，请先运行安装器或自检。", "need_install": True}
+        _ACTION["starting"] = True
+        try:
+            r = napcat_launch.start(timeout=40, uin="")
+        finally:
+            _ACTION["starting"] = False
+        if not r.get("ok"):
+            return {"ok": False, "error": str(r.get("error") or "启动登录服务失败")[:200]}
+        started = bool(r.get("started"))
+
+    before = _qr_identity(); requested = False
+    if _webui_reachable():
+        try:
+            _api("/api/QQLogin/RefreshQRcode", timeout=8); requested = True
+        except Exception as e:
+            _append_event({"ts": int(now), "stage": "refresh_qr", "action": "refresh_request",
+                           "message": f"刷新接口异常：{type(e).__name__}"})
+    deadline = time.time() + 12; current = ""; changed = False
     while time.time() < deadline:
-        if _webui_reachable():
-            try:
-                d = (_api("/api/QQLogin/CheckLoginStatus", timeout=3).get("data") or {})
-                if d.get("qrcodeurl") or d.get("isLogin"):
-                    found = True
-                    break
-            except Exception:
-                pass
-        _img, key, age = _cache_qr()
-        if _img and age < 90 and (not before or key != before):
-            found = True
-            break
-        time.sleep(0.8)
-
-    msg = ("已自动启动 NapCat 并取得新二维码，请用手机 QQ 扫码。" if started
-           else "已向 QQ 申请新二维码，本页会自动换成最新的。")
-    if not found:
-        msg = "已提交刷新请求，二维码正在生成；本页会持续自动检测，请稍候几秒。"
-    return {"ok": True, "started": started, "requested": requested, "qr_ready": found, "msg": msg}
+        current = _qr_identity()
+        if current.startswith("login:"):
+            changed = True; break
+        if current and current != before:
+            changed = True; break
+        time.sleep(0.6)
+    if not changed:
+        msg = "刷新请求已发送，但 QQ 尚未返回不同的二维码。旧码不会继续展示，请稍后重试。"
+        _ACTION["last_error"] = msg
+        _append_event({"ts": int(time.time()), "stage": "refresh_qr", "action": "refresh_failed", "message": msg})
+        return {"ok": False, "requested": requested, "qr_ready": False, "qr_changed": False,
+                "protected": False, "error": msg}
+    _ACTION["last_error"] = ""; _ACTION["refresh_failures"] = 0; _ACTION["action"] = "refresh_qr"
+    # Keep the old ledger identity until the next observation actually sees
+    # the new content. Re-rendering or a briefly empty qrcodeurl must never
+    # manufacture a new generation.
+    _FSM.auto_recovery_used = False; _FSM.reason = ""
+    _append_event({"ts": int(time.time()), "stage": "qr_changed", "action": "refresh_ok",
+                   "message": "已确认 QQ 返回不同的二维码，旧码租约已替换"})
+    return {"ok": True, "started": started, "requested": requested, "qr_ready": True,
+            "qr_changed": True, "protected": False, "msg": "已取得全新的二维码，请使用新码扫码。"}
 
 
 def local_quick_uins() -> list[str]:
@@ -470,87 +607,65 @@ def switch_account(uin: str = "") -> dict:
     _QR.update(text="", image="", source="", key="", ts=0.0)
     _LAST_REFRESH["ts"] = time.time()
     _RECOVER.update(ts=0.0, result=None)
+    if _LEDGER is not None:
+        _LEDGER.reset()
+    _FSM = LoginFSM(qr_ttl=_QR_TTL, core_grace_s=_CORE_GRACE_S)
+    _ACTION.update(recovering=False, starting=False, last_refresh_try=0.0,
+                   refresh_failures=0, last_error="", action="switch_account")
+    _append_event({"ts": int(time.time()), "stage": "switch_account", "action": "clean_restart",
+                   "message": "已切换到全新扫码会话"})
     return {"ok": True, "need_scan": True, "webui_online": _webui_reachable(),
             "onebot_online": qq.online(), "login_url": "/login", "steps": steps,
             "msg": "已退出当前 QQ 的登录态，请用另一个 QQ 扫码登录。"}
 
 
-def recover(uin: str = "") -> dict:
-    """v3.6.0：把「手机已同意、电脑却一直没登录成功」的状态真正恢复过来。
-
-    症状：NapCat WebUI 6099 在线、QQ 核心已登录（loginError=当前账号已登录,
-    无法重复登录），但 OneBot 3000 没起，/get_login_info 永远失败；旧版登录页
-    只会继续展示一张扫了必然失败的二维码，并每 2.5 秒空转轮询。
-
-    恢复顺序（都只操作本机，不动 QQ 账号数据）：
-      1) 已在线 → 直接成功；
-      2) 用本机已保存凭证 SetQuickLogin（免扫码），等最多 6 秒；
-      3) 仍不在线 → 只结束 NapCat 自己的进程树并重新拉起，等 OneBot 真正可用。
-    失败结果 25 秒内复用，避免前端轮询把 NapCat 反复重启。
-    """
-    now = time.time()
-    prev = _RECOVER.get("result")
-    if isinstance(prev, dict) and not prev.get("ok") and now - _RECOVER["ts"] < 25:
-        return dict(prev, throttled=True)
-
+def recover(uin: str = "", auto: bool = False) -> dict:
+    """Controlled one-shot interface recovery; never called during active QR login."""
+    now = time.time(); _init_session(); uin = str(uin or "").strip()
     if qq.online():
-        return {"ok": True, "already": True, "onebot_online": True,
-                "steps": ["群文件接口本来就在线，无需恢复"], "restarted": False}
-    steps: list[str] = []
-    uin = str(uin or "").strip()
-    if not uin.isdigit():
-        uin = next((a["uin"] for a in _ACCOUNTS["list"]
-                    if a.get("quick") and str(a.get("uin") or "").isdigit()), "")
-    if not uin.isdigit() and _webui_reachable():
-        # 进程刚启动时内存缓存为空，直接问一次 WebUI，别把「有凭证」误判成「没凭证」
+        return {"ok": True, "already": True, "onebot_online": True, "steps": ["群文件接口已经在线"]}
+    steps = []
+    # 刚扫码成功的账号与旧缓存可能同时存在；恢复前重新问一次，优先使用
+    # NapCat 刚标记为 quick-login 的最新账号，避免重登回旧账号。
+    if _webui_reachable():
         try:
             acc = _api("/api/QQLogin/GetQuickLoginListNew", timeout=3).get("data") or []
-            uin = next((str(x.get("uin") or "") for x in acc
-                        if isinstance(x, dict) and x.get("isQuickLogin")
-                        and str(x.get("uin") or "").isdigit()), "")
+            fresh = [{"uin": str(x.get("uin") or ""), "nick": str(x.get("nickName") or ""),
+                      "quick": bool(x.get("isQuickLogin"))} for x in acc
+                     if isinstance(x, dict) and str(x.get("uin") or "").isdigit()]
+            if fresh:
+                _ACCOUNTS.update(list=fresh, ts=time.time())
         except Exception:
             pass
     if not uin.isdigit():
-        uin = (local_quick_uins() or [""])[0]
-
-    if uin and _webui_reachable():
-        try:
-            _api("/api/QQLogin/SetQuickLogin", {"uin": uin}, timeout=6)
-            steps.append(f"已用本机保存的凭证快速登录 {uin}（免扫码）")
-        except Exception as e:  # noqa: BLE001
-            steps.append(f"快速登录无响应（{type(e).__name__}），改用重启 NapCat")
-        for _ in range(6):
-            if qq.online():
-                break
-            time.sleep(1.0)
+        uin = next((a["uin"] for a in _ACCOUNTS.get("list", []) if a.get("quick") and a["uin"].isdigit()), "")
+    if not uin.isdigit():
+        uin = next((x for x in local_quick_uins() if x.isdigit()), "")
+    # This path is reached only after the core-login grace period has expired,
+    # or by an explicit user click. Do exactly one clean restart with the
+    # freshest saved account. Avoid WebUI RestartNapCat (inherits old -q) and
+    # avoid SetQuickLogin racing a still-starting interface.
+    steps.append("已刷新本机登录凭证列表，准备进行一次受控重启")
     restarted = killed = 0
-    if not qq.online() and _restart_via_webui():
-        steps.append("已通过 NapCat 自带接口重启（不结束 QQ 客户端）")
-        restarted = 1
-        for _ in range(20):
-            if qq.online():
-                break
-            time.sleep(1.0)
     if not qq.online():
-        rr = napcat_launch.restart(uin=uin, timeout=35)
+        rr = napcat_launch.restart(uin=uin if uin.isdigit() else "", timeout=35,
+                                   require_onebot=True, force=True)
         steps += rr.get("steps") or []
-        restarted = max(restarted, 1 if rr.get("restarted") else 0)
-        killed = int(rr.get("killed") or 0)
-    ok = qq.online()
+        restarted = 1 if rr.get("restarted") else 0; killed = int(rr.get("killed") or 0)
+    ok = qq.online(); _LOGIN.update(ok=ok, ts=time.time()); _ACCOUNTS["ts"] = 0.0
+    result = {"ok": ok, "already": False, "auto": bool(auto), "onebot_online": bool(ok),
+              "webui_online": _webui_reachable(), "uin": uin, "restarted": bool(restarted),
+              "killed": killed, "steps": steps or ["群文件接口已恢复"],
+              "error": "" if ok else "群文件接口仍未就绪；请在提示阶段重试换码或换号，不会自动循环重启。"}
+    _append_event({"ts": int(time.time()), "stage": "recover", "action": "recover_interface",
+                   "onebot_online": bool(ok), "message": "受控恢复成功" if ok else "受控恢复未成功"})
     if ok:
-        result = {"ok": True, "already": False, "onebot_online": True,
-                  "webui_online": _webui_reachable(), "uin": uin,
-                  "restarted": bool(restarted), "killed": killed,
-                  "steps": steps or ["群文件接口已恢复"], "error": ""}
+        _ACTION.update(last_error="", action="recover_interface")
+        if _FSM is not None: _FSM.stage = "ready"
     else:
-        result = {"ok": False, "already": False, "onebot_online": False,
-                  "webui_online": _webui_reachable(), "uin": uin,
-                  "restarted": bool(restarted), "killed": killed,
-                  "steps": steps,
-                  "error": "群文件接口仍未就绪：请确认 QQ 已登录，或点「退出登录 / 换 QQ 扫码」重新登录一次"}
-    _RECOVER.update(ts=now, result=result)
-    _ACCOUNTS["ts"] = 0.0
-    _LOGIN["ts"] = 0.0
+        _ACTION["last_error"] = result["error"]
+        if _FSM is not None:
+            _FSM.stage = "attention"; _FSM.reason = "interface_failed"; _FSM.stage_since = time.time()
     return result
 
 

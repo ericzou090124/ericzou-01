@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v3.8.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.9.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -65,7 +65,7 @@
 | ✅ **群聊全量框选（v3.5.0）** | 在线读取本 QQ 加入的**全部群**（实测 28 个），离线也能从缓存目录列出真实群号；弹窗可搜索、全选/全不选、批量保存，保存后自动刷新分类树 |
 | 🚀 **导入后立刻见效（v3.5.0）** | 导入完成自动用 `obsidian://open` 打开本库并定位「本次导入报告」；新文件在原有分类大纲里带 🆕 标记，可挑选已有库 / 新建库并自动迁移已导入资料 |
 | 📖 **库内 AI 读取全文（v3.5.0）** | `scope=all` 覆盖全部 1626 份目录，已导入的可一键「读取全文」；全部笔记写入完整正文，Obsidian 全局搜索也能搜到内容；插件升级 v1.2.0 |
-| 🔁 **登录恢复与换 QQ 扫码（v3.6.0）** | 识别「电脑 QQ 已占用该账号、NapCat 无法重复登录」的假失败：不再展示必然扫不进去的废码，给出「一键恢复登录」或「退出登录 / 换 QQ 扫码」；主页与登录页都有「刷新网页」「换 QQ 扫码」按钮，登录轮询 1.5s |
+| 🔐 **登录会话状态机（v3.9.0）** | 二维码按内容哈希记录真实有效期，到期先隐藏再换码；扫码确认、登录和 OneBot 启动期间禁止刷新/重启。后端控制器唯一执行自动动作，接口卡死只恢复一次；登录页以大二维码、倒计时和五步进度展示真实阶段。详见 [登录框架](docs/LOGIN_FRAMEWORK.md) |
 | 📴 **离线导入不再空转（v3.6.0）** | 修复「报错且 0 份导入」：当前筛选前 30 条与本机已另存文件没有交集时，自动从本机可导入清单取满一批（仍守白名单、精确匹配、显式确认、单批上限）。实测 30/30 成功 |
 | 🆕 **独立新库自动登记（v3.6.0）** | 新建 `~/Desktop/QQ群资料新库` 并自动写进 `%APPDATA%\obsidian\obsidian.json`（只追加自己那一条，不删其它库）；`obsidian://open` 不再误开旧库，导入后立刻打开报告 |
 | 👥 **当前 QQ 内任意切换 / 添加群聊（v3.6.0）** | 左栏下拉「＋ 读取 / 添加群聊…」直达弹窗，新人也能「读取我的 QQ 群 → 搜索 → 全选 / 手动补群号 → 保存」，保存后自动刷新来源与分类树；不再只盯着预设的 3 个群 |
@@ -266,6 +266,7 @@ A：不会。工具只用独立新库 `~/Desktop/QQ群资料新库`（v3.6.0 起
 
 ## 版本历史（摘要）
 
+- **v3.9.0**：重做 QQ 登录会话框架。修复旧二维码被重新渲染成“新码”、扫码后正常等待 OneBot 时被自动恢复打断、恢复继承旧账号参数、前端轮询重叠与二维码闪烁；新增真实有效期、受控单次恢复、登录事件轨迹和新的五步登录页。
 - **v3.8.0**：主页视觉与信息架构重做。顶栏收敛为 QQ 登录、同步来源和更多菜单；知识库区只保留导入、打开、库管理三个主入口，低频操作收进下拉菜单；新增渐变光晕背景、毛玻璃卡片、入库进度、文件类型图标、单行类型筛选和完整的窄屏适配。资料区在手机宽度优先展示，不再横向溢出。
 - **v3.7.0**：文档类型升级为可重复训练的字符 n-gram 模型 + 规则回退；800 条多领域合成种子、真实难例与整文件夹隔离验收过程可核验；模型特征仅存 SHA256，真实群文件名和逐条预测不出本机；最终目录 680 条模型确认、946 条规则回退。训练与验收见 [docs/CLASSIFIER_TRAINING.md](docs/CLASSIFIER_TRAINING.md)。
 - **v3.6.0**：修复「手机已同意但电脑不登录」的账号冲突与假二维码、离线批量导入报错 0 份；新增一键恢复登录 / 退出登录换 QQ 扫码 / 刷新网页；当前 QQ 全部群聊可读取并自由添加切换；新建并登记独立 Obsidian 新库，实测导入 30/30、库内共 55 份；扫描件无正文如实说明。自测 ALL PASS / 85/85。

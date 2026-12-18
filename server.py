@@ -374,26 +374,17 @@ class Handler(BaseHTTPRequestHandler):
                 # 安装自检 + 自动修复本机 NapCat 配置（只改配置，不改 QQ 账号数据）
                 return self._send(napcat_setup.ensure(fix=True, start=False))
             if p == "/api/qqlogin/restore":
-                # v3.6.0：端口没起时不再直接报错，先尝试「快速登录 + 重启 NapCat」，
-                # 这正是「手机上已同意、电脑上却一直不成功」的真实修复路径。
+                # 此接口只做“已就绪后的来源刷新”。不能在这里调用 recover：
+                # 已扫码但 OneBot 仍在启动是正常瞬态，主动恢复反而会打断登录。
                 steps: list[str] = []
-                if not qq.online():
-                    rec = qqlogin.recover(str(body.get("uin") or ""))
-                    steps = list(rec.get("steps") or [])
-                    if not rec.get("ok") and not qq.reachable():
-                        return self._send({"ok": False, "need_start": True, "steps": steps,
-                                           "error": "已尝试恢复但群文件接口仍不可用：" +
-                                                    (rec.get("error") or "请点「一键恢复登录」再试一次")})
                 # 已扫码但 OneBot 3000 一般要几秒才起来：最多等约 8 秒
-                for _ in range(6):
+                for _ in range(7):
                     if qq.online():
                         break
                     time.sleep(1.2)
                 if not qq.online():
-                    return self._send({"ok": False, "steps": steps,
-                                       "error": "群文件接口（OneBot 3000）还没起来：" +
-                                                ("；".join(steps) if steps else
-                                                 "请确认 QQ 已登录，再点「一键恢复登录」")})
+                    return self._send({"ok": False, "steps": steps, "waiting": True,
+                                       "error": "QQ 已登录，但群文件接口仍在启动；请继续等待，页面不会重启或更换二维码。"})
                 r = refresh()
                 return self._send({"ok": bool(r.get("ok")), "mode": r.get("mode"),
                                    "items": r.get("items"), "error": r.get("error") or ""})
@@ -594,6 +585,9 @@ def main():
     # 导致进程迟迟不接受连接、浏览器「进不去」。后台刷新不影响界面立即可用，
     # 且 ensure() 会优先复用已落盘的 catalog.json，首屏即有数据。
     threading.Thread(target=refresh, daemon=True).start()
+    # 登录会话控制器：唯一允许自动换码或受控恢复的执行者。状态接口保持只读。
+    threading.Thread(target=qqlogin.controller_loop, daemon=True,
+                     name="qq-login-controller").start()
     print(f"资源管理界面： http://{host}:{port}")
     print(f"Obsidian 库： {config.vault()}")
     print("正在后台刷新来源（首次可能需联网；离线时自动使用本地快照）…")

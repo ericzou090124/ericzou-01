@@ -3,364 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QQ 一键登录 · 资源管理</title>
+<meta name="theme-color" content="#0b1220">
+<title>QQ 登录 · 资源管理</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-  body{display:flex;align-items:flex-start;justify-content:center;padding:28px 16px}
-  .wrap{width:min(560px,100%)}
-  .topbar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-  .topbar h1{font-size:18px;margin:0;font-weight:600}
-  .topbar .spacer{flex:1}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:12px}
-  .state{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .pill{font-size:12px;padding:3px 9px;border-radius:20px;background:var(--info-bg);color:var(--info)}
-  .pill.warn{background:var(--warn-bg);color:var(--warn)}
-  .pill.ok{background:var(--ok-bg);color:var(--ok)}
-  .pill.off{background:var(--bg);color:var(--muted)}
-  .qrbox{display:flex;flex-direction:column;align-items:center;gap:12px;padding:8px 0 4px}
-  .qrframe{width:288px;height:288px;display:flex;align-items:center;justify-content:center;
-           background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;box-sizing:border-box}
-  .qrframe img{width:100%;height:100%;image-rendering:pixelated;object-fit:contain}
-  .qrframe .placeholder{color:#888;font-size:12px;text-align:center;line-height:1.8;padding:12px}
-  .qrtip{font-size:13px;color:var(--muted);text-align:center;line-height:1.8}
-  .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
-  .note{font-size:12px;color:var(--muted);line-height:1.9}
-  .note b{color:var(--text);font-weight:600}
-  .banner{padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.7;margin-bottom:12px;
-          background:var(--warn-bg);color:var(--warn);white-space:pre-line}
-  .banner.ok{background:var(--ok-bg);color:var(--ok)}
-  .banner.info{background:var(--info-bg);color:var(--info)}
-  code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:11px}
-  .acct{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
-  .setup{font-size:12px;color:var(--muted);line-height:1.9;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
-  .setup b{color:var(--text)}
+  body{display:block;padding:0;min-height:100vh}
+  .login-top{width:min(920px,calc(100% - 32px));margin:0 auto;padding:22px 0 12px;display:flex;align-items:center;gap:10px}
+  .login-top .brand{display:flex}.login-top .spacer{flex:1}
+  .login-top .btn{background:var(--surface-2);backdrop-filter:blur(18px)}
+  .login-shell{width:min(920px,calc(100% - 32px));margin:8px auto 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.82fr);gap:16px;align-items:stretch}
+  .story,.auth{position:relative;border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);overflow:hidden}
+  .story{min-height:610px;padding:30px;color:#edf8ff;background:linear-gradient(145deg,#0d1a2f,#102b3d 48%,#113c38);border-color:rgba(170,234,226,.16);display:flex;flex-direction:column}
+  .story::after{content:"";position:absolute;width:340px;height:340px;left:-120px;bottom:-150px;border-radius:50%;background:radial-gradient(circle,rgba(91,224,191,.24),transparent 67%);pointer-events:none}
+  .story .eyebrow{color:#7be7d0}.story h1{font-size:31px;letter-spacing:-.045em;line-height:1.2;margin:13px 0 10px;font-weight:690;position:relative;z-index:1}.story .lead{color:rgba(218,235,242,.67);font-size:12.5px;line-height:1.8;max-width:370px;position:relative;z-index:1}
+  .steps{list-style:none;padding:0;margin:29px 0 0;display:grid;gap:5px;position:relative;z-index:1}.steps li{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:12px;color:rgba(218,235,242,.48);font-size:12px;transition:background .2s,color .2s}.steps li i{font-style:normal;display:grid;place-items:center;width:23px;height:23px;border-radius:8px;border:1px solid rgba(218,235,242,.17);font-size:9px;font-weight:750}.steps li.active{color:#f4fcff;background:rgba(224,248,243,.075)}.steps li.active i{background:#70e4c5;color:#052d26;border-color:transparent;box-shadow:0 5px 16px rgba(72,208,175,.25)}.steps li.done{color:#82e6d1}.steps li.done i{background:rgba(112,228,197,.13);border-color:rgba(112,228,197,.25);color:#82e6d1}
+  .privacy{margin-top:auto;padding-top:24px;color:rgba(207,227,236,.50);font-size:10px;line-height:1.7;position:relative;z-index:1}.privacy b{color:#8edfd0;font-weight:650}
+  .auth{padding:25px 23px 20px;background:var(--surface);backdrop-filter:blur(24px) saturate(135%);display:flex;flex-direction:column;align-items:stretch}
+  .auth-kicker{display:flex;align-items:center;justify-content:space-between;gap:10px}.auth-kicker .eyebrow{color:var(--accent)}.auth-kicker .live{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:9.5px}.auth-kicker .live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--faint)}.auth-kicker .live.on::before{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+  .status-copy{text-align:left;margin:15px 0 12px}.status-copy h2{font-size:20px;margin:0 0 5px;letter-spacing:-.025em}.status-copy p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.65;min-height:38px}
+  #banner{padding:8px 10px;border-radius:10px;font-size:10.5px;line-height:1.55;margin-bottom:10px;background:var(--info-bg);color:var(--info);white-space:pre-line}#banner:empty{display:none}#banner.warn{background:var(--warn-bg);color:var(--warn)}#banner.ok{background:var(--ok-bg);color:var(--ok)}
+  .qr-stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:292px;border-radius:18px;background:radial-gradient(circle at 50% 42%,var(--accent-soft),transparent 68%),var(--surface-subtle);border:1px solid var(--line);overflow:hidden}
+  .qr-stage.ready{background:#fff;border-color:rgba(12,28,40,.10);padding:10px;min-height:292px}.qr-stage.ready::before,.qr-stage.ready::after{display:none}.qr-stage img{display:block;width:min(260px,78vw);height:min(260px,78vw);image-rendering:pixelated;object-fit:contain;border-radius:10px}.qr-stage .qr-scanline{display:none}.qr-stage .placeholder{max-width:240px;text-align:center;color:var(--muted);font-size:11.5px;line-height:1.75;padding:21px}.qr-stage .placeholder .orb{width:44px;height:44px;margin:0 auto 12px;border-radius:15px;display:grid;place-items:center;color:var(--accent);background:var(--accent-soft);font-size:18px;font-weight:700}.qr-stage.busy .placeholder .orb{animation:breathe 1.6s ease-in-out infinite}.qr-stage.ready .placeholder{display:none}.qr-stage.scanning{background:radial-gradient(circle,rgba(47,190,170,.12),transparent 64%),var(--surface-subtle)}.qr-stage.scanning .placeholder .orb{background:linear-gradient(145deg,var(--accent),var(--accent-2));color:var(--accent-ink);box-shadow:0 11px 28px color-mix(in srgb,var(--accent) 25%,transparent)}.qr-stage.error .placeholder .orb{background:var(--warn-bg);color:var(--warn)}@keyframes breathe{50%{transform:translateY(-3px) scale(1.04);opacity:.82}}
+  .qr-meta{width:100%;max-width:276px;margin-top:11px}.qr-meta-row{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:9.5px;margin-bottom:5px}.qr-meta-row strong{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}.qr-meter{height:4px;border-radius:99px;background:var(--line);overflow:hidden}.qr-meter span{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--accent-2),var(--accent));transition:width .45s linear}.qr-stage.ready+.qr-meta{display:block}
+  .action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.action-row .btn{flex:1 1 auto}.action-row .btn[hidden]{display:none}.action-row #btn-recover{background:var(--accent);color:var(--accent-ink);border-color:transparent}.action-row #btn-qr-anyway{color:var(--warn)}
+  .advanced{margin-top:13px;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:10.5px}.advanced summary{cursor:pointer;font-weight:600;color:var(--muted);width:max-content;max-width:100%}.advanced[open] summary{color:var(--text)}.diag{margin-top:9px;padding:10px;border-radius:11px;background:var(--surface-subtle);border:1px solid var(--line);line-height:1.75;font-size:10.5px}.diag b{color:var(--text)}.accounts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.accounts .btn{font-size:10px;padding:5px 8px}.safe-note{display:flex;align-items:center;gap:7px;margin-top:12px;color:var(--muted);font-size:9.5px;line-height:1.55}.safe-note::before{content:"✓";display:grid;place-items:center;flex:none;width:16px;height:16px;border-radius:50%;background:var(--ok-bg);color:var(--ok);font-size:9px;font-weight:800}
+  .menu-pop button:disabled{opacity:.4;cursor:default}.login-modal{position:fixed;inset:0;z-index:90;background:rgba(4,12,22,.62);backdrop-filter:blur(8px);display:grid;place-items:center;padding:18px}.login-modal[hidden]{display:none}.login-modal .box{width:min(410px,100%);padding:21px;border-radius:20px;border:1px solid var(--line);background:var(--surface-solid);box-shadow:0 28px 90px rgba(0,0,0,.40)}.login-modal h3{margin:0 0 8px;font-size:16px}.login-modal p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.75}.login-modal .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:17px}
+  @media(max-width:760px){.login-top{width:calc(100% - 24px);padding-top:14px}.login-shell{width:calc(100% - 24px);grid-template-columns:minmax(0,1fr);margin-top:4px}.story{min-height:auto;padding:21px 19px;border-radius:20px}.story h1{font-size:24px;margin-top:9px}.story .lead{font-size:11.5px}.steps{display:flex;gap:3px;margin-top:17px;justify-content:space-between}.steps li{flex-direction:column;gap:5px;text-align:center;padding:6px 2px;font-size:8.5px;flex:1;border-radius:9px}.steps li i{width:22px;height:22px}.privacy{padding-top:15px}.auth{border-radius:20px;padding:21px 17px 17px}.status-copy p{min-height:0}.qr-stage{min-height:278px}.qr-stage img{width:242px;height:242px}.login-top .brand-copy small{display:none}}
+  @media(max-width:430px){.story h1{font-size:22px}.steps li{font-size:8px}.qr-stage{min-height:268px}.qr-stage img{width:232px;height:232px}.auth{padding-left:14px;padding-right:14px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="topbar">
-    <h1>QQ 一键登录</h1>
-    <div class="spacer"></div>
-    <button class="btn small" id="btn-page-reload" title="重新载入本页">刷新网页</button>
-    <button class="btn small warn" id="btn-switch-qq" title="退出当前 QQ，换另一个 QQ 扫码">退出登录 / 换 QQ 扫码</button>
-    <a class="btn small" href="/" target="_self">返回资源管理器</a>
-  </div>
+<header class="login-top">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy"><strong>资源管理</strong><small>LOCAL KNOWLEDGE</small></span></div>
+  <div class="spacer"></div>
+  <a class="btn btn-quiet" href="/" target="_self">返回主页</a>
+  <details class="menu"><summary class="btn icon-btn" aria-label="登录选项" title="登录选项"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg></summary><div class="menu-pop"><button id="btn-page-reload">重新载入页面</button><button id="btn-switch-qq" class="warn">退出并换 QQ 扫码</button></div></details>
+</header>
 
-  <div id="banner" class="banner info">正在检查本机 NapCat 并准备二维码…</div>
-
-  <section class="card">
-    <div class="state">
-      <span class="pill" id="p-phase">连接中</span>
-      <span class="pill off" id="p-gateway">NapCat 检测中</span>
-      <span class="pill off" id="p-qr">二维码 等待中</span>
-      <span class="pill off" id="p-onebot">群文件接口 离线</span>
-      <span class="muted" id="updated" style="margin-left:auto"></span>
-    </div>
-    <div class="setup" id="setup">正在读取安装自检结果…</div>
+<main class="login-shell">
+  <section class="story">
+    <span class="eyebrow">SECURE LOCAL LOGIN</span>
+    <h1>扫码之后，<br>剩下的交给我们。</h1>
+    <p class="lead">页面会识别当前登录阶段：确认时不会更换二维码，接口启动时不会重启登录服务。</p>
+    <ol class="steps" id="steps">
+      <li data-step="0"><i>01</i><span>获取新码</span></li><li data-step="1"><i>02</i><span>手机扫码</span></li><li data-step="2"><i>03</i><span>确认登录</span></li><li data-step="3"><i>04</i><span>启动接口</span></li><li data-step="4"><i>05</i><span>进入主页</span></li>
+    </ol>
+    <div class="privacy"><b>只在本机完成。</b> 二维码由本机生成，不经过第三方二维码服务；登录凭证和消息内容不会写入页面日志。</div>
   </section>
 
-  <section class="card" id="recover-card" style="display:none">
-    <div style="font-size:14px;font-weight:600;margin-bottom:6px">QQ 已登录，但群文件接口没启动</div>
-    <div class="note" id="recover-text"></div>
-    <div class="row" style="justify-content:flex-start;margin-top:10px">
-      <button class="btn small primary" id="btn-recover">一键恢复登录</button>
-      <button class="btn small warn" id="btn-switch-card">退出登录 / 换 QQ 扫码</button>
-      <button class="btn small" id="btn-qr-anyway">仍要重新扫码</button>
-    </div>
-    <div class="note" id="recover-steps" style="margin-top:10px"></div>
-  </section>
+  <section class="auth">
+    <div class="auth-kicker"><span class="eyebrow">QQ LOGIN</span><span class="live" id="p-gateway">正在连接登录服务</span></div>
+    <div class="status-copy"><h2 id="status-title">正在准备登录…</h2><p id="status-hint">正在检查本机登录状态，请稍候。</p></div>
+    <div id="banner"></div>
+    <div class="qr-stage" id="qr-stage"><div class="qrframe" id="qrframe"><div class="placeholder"><div class="orb">↻</div><span id="placeholder-text">正在获取一张全新的二维码…</span></div></div></div>
+    <div class="qr-meta" id="qr-meta"><div class="qr-meta-row"><span>二维码有效时间</span><strong id="qr-countdown">等待生成</strong></div><div class="qr-meter"><span id="qr-meter-fill"></span></div></div>
 
-  <section class="card">
-    <div class="qrbox">
-      <div class="qrframe" id="qrframe"><div class="placeholder">正在获取二维码…<br>请稍候</div></div>
-      <div class="qrtip">用手机 <b>QQ → 扫一扫</b> 扫描上方二维码，并在手机上点「确认登录」<br>
-        二维码过期会<b>在本页自动换成新的</b>，不用保存图片、不用打开任何控制台</div>
-      <div class="row">
-        <button class="btn small warn" id="btn-qr">刷新二维码</button>
-        <button class="btn small primary" id="btn-start" style="display:none">重新启动 NapCat</button>
-      </div>
-      <div class="acct" id="accounts"></div>
+    <div class="action-row" id="recover-card">
+      <button class="btn primary" id="btn-start" hidden>启动并生成二维码</button>
+      <button class="btn" id="btn-qr" hidden>刷新二维码</button>
+      <button class="btn" id="btn-recover" hidden>不扫码重试启动接口</button>
+      <button class="btn warn" id="btn-switch-card" hidden>账号冲突 · 换一个 QQ</button>
+      <button class="btn" id="btn-qr-anyway" hidden>仍要换一张二维码</button>
     </div>
-  </section>
 
-  <section class="card">
-    <div class="note">
-      <b>本页就能完成全部登录，不需要打开 NapCat 控制台</b><br>
-      1. 打开本页时若 NapCat 没运行，会<b>自动拉起</b>并生成二维码；<br>
-      2. 点「刷新二维码」可随时让 QQ 重新出码（含自动拉起 NapCat）；<br>
-      3. 扫码成功后自动等待群文件接口就绪、刷新来源并跳回资源管理器。<br><br>
-      <b>隐私</b>：二维码只在本机渲染，不上传、不经过任何第三方二维码服务；
-      登录凭证只在本机内存里；服务仅监听 <code>127.0.0.1:8787</code>。<br>
-      <b>没装 NapCat？</b> 双击 <code>install.bat</code> 或 <code>tools/setup_napcat.bat</code>，
-      安装器会自动检测、修好配置并给出报告。
-    </div>
+    <details class="advanced"><summary>连接诊断与免扫码登录</summary>
+      <div class="diag" id="setup">正在读取本机登录服务状态…</div>
+      <div class="accounts" id="accounts"></div>
+    </details>
+    <div class="safe-note">扫码确认后会自动等待群文件接口就绪，并返回资源管理器。</div>
   </section>
-</div>
+</main>
+
+<div class="login-modal" id="switch-modal" hidden><div class="box"><h3>换一个 QQ 扫码？</h3><p>这会关闭当前 NapCat 的自动登录参数，干净重启登录服务并生成全新二维码。不会退出电脑 QQ，也不会删除账号资料。</p><div class="modal-actions"><button class="btn" id="switch-cancel">取消</button><button class="btn primary" id="switch-confirm">换号并生成新码</button></div></div></div>
 
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
-  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let lastQrKey = '', done = false, restoring = false, autoStarted = false, busy = false;
-let autoRecovered = false, autoRecoverTried = false, recovering = false;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let lastQrKey = '', lastStage = '', lastPlaceholder = '', busy = false, done = false, restoring = false, autoStartTried = false, timer = 0, ticking = false, everHadQr = false;
 
-function banner(text, cls = 'info') {
-  const b = $('#banner'); b.className = 'banner ' + cls; b.textContent = text;
-}
-function pill(id, text, cls) { const e = $(id); e.textContent = text; e.className = 'pill ' + cls; }
-async function post(path, body = {}) {
-  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'},
-                                body: JSON.stringify(body)});
-  return r.json();
+function banner(text = '', cls = 'info') { const b = $('#banner'); b.className = cls; b.textContent = text; }
+async function post(path, body = {}) { const r = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
+function show(id, on) { $(id).hidden = !on; }
+function setPlaceholder(icon, text, cls = '') { const key = icon + '|' + text + '|' + cls; if (key === lastPlaceholder) return; lastPlaceholder = key; $('#qr-stage').className = 'qr-stage ' + cls; $('#qrframe').innerHTML = `<div class="placeholder"><div class="orb">${esc(icon)}</div><span>${esc(text)}</span></div>`; }
+function setSteps(stage) {
+  let active = 0;
+  if (['qr_ready','qr_expired','requesting_qr','stopped','starting'].includes(stage)) active = stage === 'qr_ready' || stage === 'qr_expired' ? 1 : 0;
+  else if (['scanned','confirming','logging_in'].includes(stage)) active = 2;
+  else if (stage === 'onebot_starting') active = 3;
+  else if (stage === 'ready') active = 4;
+  else active = 0;
+  document.querySelectorAll('#steps li').forEach((el, i) => { el.classList.toggle('active', i === active); el.classList.toggle('done', i < active); });
 }
 
-function showFallback() {
-  $('#qrframe').innerHTML = '<div class="placeholder">登录已成功，但本地服务暂时无法访问。<br>'
-    + '请确认「资源管理」服务窗口仍在运行，然后 <a href="/" target="_self">点此打开资源管理器</a></div>';
-  banner('登录成功，但跳转失败：本地服务未响应。请确认服务窗口在运行后点上方链接。', 'warn');
-}
-async function goHome() {
-  let tries = 0;
-  const attempt = () => {
-    fetch('/api/health', {cache:'no-store'})
-      .then(() => { location.href = '/'; })
-      .catch(() => { if (tries++ < 25) setTimeout(attempt, 800); else showFallback(); });
-  };
-  attempt();
-}
+async function goHome() { try { await fetch('/api/health', {cache:'no-store'}); location.href = '/'; } catch (_) { setPlaceholder('!', '登录成功，但本地服务暂时无法访问。请确认资源管理窗口仍在运行，然后刷新本页。', 'error'); } }
 async function restore() {
-  if (restoring || done) return;
-  restoring = true;
-  banner('QQ 登录成功，正在等待群文件接口就绪并自动恢复在线来源…', 'info');
-  pill('#p-phase', '正在恢复在线', 'warn');
+  if (restoring || done) return; restoring = true;
+  banner('群文件接口已就绪，正在刷新在线目录…', 'info');
   try {
     const r = await post('/api/qqlogin/restore');
-    if (r.ok && r.mode === 'live') {
-      done = true;
-      banner('已恢复在线：' + (r.items || 0) + ' 条群文件元数据已刷新，下载已解锁。即将返回资源管理器…', 'ok');
-      pill('#p-phase', '登录完成', 'ok');
-      pill('#p-onebot', '群文件接口 在线', 'ok');
-      setTimeout(goHome, 1500);
-      return;
-    }
-    banner('QQ 已登录，但群文件接口暂未就绪：' + (r.error || '请稍后再点一次「刷新来源」'), 'warn');
-  } catch (e) {
-    banner('自动恢复失败：' + e + '；可回到资源管理器点右上角「刷新来源」。', 'warn');
-  }
+    if (r.ok && r.mode === 'live') { done = true; banner('登录完成，正在进入资源管理器…', 'ok'); setTimeout(goHome, 900); return; }
+    banner(r.error || '群文件接口刚就绪但目录刷新失败，请返回主页点「同步来源」。', 'warn');
+  } catch (e) { banner('目录刷新失败：' + e.message, 'warn'); }
   restoring = false;
 }
 
-async function recover(auto = false) {
-  if (recovering || done) return;
-  recovering = true;
-  banner('正在恢复登录：先用本机已保存的凭证免扫码登录，必要时自动重启 NapCat（约 10~30 秒）…', 'info');
-  pill('#p-phase', '正在恢复登录', 'warn');
-  $('#recover-steps').textContent = '① 检查群文件接口 → ② 免扫码快速登录 → ③ 必要时重启 NapCat';
-  const btn = $('#btn-recover'); btn.disabled = true; btn.textContent = '恢复中…';
-  try {
-    const r = await post('/api/qqlogin/recover', {});
-    $('#recover-steps').innerHTML = (r.steps || []).map((s, i) => `<div>${i + 1}. ${esc(s)}</div>`).join('');
-    if (r.ok && r.onebot_online) {
-      done = true;
-      banner('恢复成功：群文件接口已在线，' + ((r.refresh && r.refresh.items) || 0) + ' 条群文件元数据已刷新。即将返回资源管理器…', 'ok');
-      pill('#p-phase', '登录完成', 'ok');
-      pill('#p-onebot', '群文件接口 在线', 'ok');
-      setTimeout(goHome, 1200);
-      return;
-    }
-    banner((auto ? '自动恢复未成功：' : '恢复未成功：') + (r.error || '请再点一次「一键恢复登录」'), 'warn');
-    pill('#p-phase', '等待恢复', 'warn');
-  } catch (e) {
-    banner('恢复请求失败：' + e + '；可再点一次「一键恢复登录」。', 'warn');
-  }
-  btn.disabled = false; btn.textContent = '一键恢复登录';
-  recovering = false;   // 自动只尝试一次；之后由用户点按钮手动重试
-}
-
-async function autoStart() {
-  if (autoStarted || busy) return;
-  autoStarted = true; busy = true;
-  banner('NapCat 未运行，正在自动拉起并生成二维码（首次可能需要十几秒）…', 'info');
-  try {
-    const r = await post('/api/qqlogin/refresh');
-    if (!r.ok) banner('自动拉起失败：' + (r.error || '未知原因') + '\n可点「刷新二维码」重试，或双击 tools/setup_napcat.bat 查看自检报告。', 'warn');
-    else banner(r.msg || '已拉起 NapCat，二维码马上出现。', 'info');
-  } catch (e) { banner('自动拉起请求失败：' + e, 'warn'); }
-  busy = false;
-  for (let i = 0; i < 6; i++) { await sleep(1500); await tick(); }
-}
-
 function render(d) {
-  $('#updated').textContent = d.updated_at ? '更新于 ' + d.updated_at : '';
-  const st = d.setup || {};
-  pill('#p-gateway', d.napcat_running ? 'NapCat 运行中' : (d.napcat_installed ? 'NapCat 未运行' : 'NapCat 未安装'),
-       d.napcat_running ? 'ok' : 'warn');
-  pill('#p-onebot', d.onebot_online ? '群文件接口 在线' : '群文件接口 离线',
-       d.onebot_online ? 'ok' : 'off');
-  pill('#p-qr', d.qr_image ? '二维码 已就绪' : '二维码 等待中', d.qr_image ? 'ok' : 'off');
-  $('#btn-start').style.display = d.napcat_running ? '' : 'none';
-  $('#setup').innerHTML = '<b>安装自检</b>：'
-    + (d.napcat_installed ? '已检测到 NapCat 运行时' : '未检测到 NapCat 运行时') + ' · '
-    + (st.webui_online ? '登录网关在线' : '登录网关未启动') + ' · '
-    + (st.onebot_port || 3000) + ' 端口' + (st.onebot_online ? '在线' : '离线')
-    + ((st.issues || []).length ? '<br><span style="color:var(--warn)">待修：' + st.issues.join('；') + '</span>' : '')
-    + '<br><button class="btn small" id="btn-setup-check">运行安装自检并自动修复</button>';
-  $('#btn-setup-check').onclick = async () => {
-    banner('正在运行安装自检并自动修复配置…', 'info');
-    try {
-      const r = await post('/api/napcat/setup');
-      banner(r.ok ? '安装自检通过' + (r.fixed && r.fixed.length ? '，已修复：' + r.fixed.join('；') : '，无需改动')
-                   : '仍有待处理项：' + (r.issues || []).join('；'), r.ok ? 'ok' : 'warn');
-    } catch (e) { banner('自检失败：' + e, 'warn'); }
-    tick();
-  };
-
-  // v3.6.0：QQ 核心已登录但 OneBot 3000 没起 —— 不再展示一张必然扫不进去的二维码；
-  // 只是「有保存凭证、还没登录」时保留二维码，同时给出一键恢复按钮。
-  const stuck = d.need_recover || (d.is_login && !d.onebot_online);
-  const showCard = d.can_recover || stuck;
-  $('#recover-card').style.display = showCard ? '' : 'none';
-  if (showCard) {
-    $('#recover-text').innerHTML = esc(d.hint || '群文件接口未启动，可一键恢复登录。')
-      + (d.login_error ? '<br><span style="color:var(--muted)">NapCat 提示：' + esc(d.login_error) + '</span>' : '')
-      + (d.quick_uin ? '<br>本机已保存登录凭证：' + esc(d.quick_uin) + '（免扫码）' : '');
-    $('#recover-card').querySelector('div').textContent = d.account_conflict
-      ? '当前 QQ 与电脑端冲突 · 请换号扫码' : (stuck
-        ? 'QQ 已登录，但群文件接口没启动' : '群文件接口未启动 · 可以免扫码快速恢复');
-  }
-  if (d.account_conflict) {
-    pill('#p-phase', '账号冲突 · 请换号', 'warn');
-    $('#qrframe').innerHTML = '<div class="placeholder">这张码扫不了：当前 QQ 已经在电脑端 QQ 客户端登录。<br>'
-      + '请点上方「退出登录 / 换 QQ 扫码」用另一个 QQ 扫码；<br>'
-      + '或先退出电脑 QQ 客户端，再点「一键恢复登录」。</div>';
-    return;
-  }
-  if (stuck) {
-    pill('#p-phase', d.onebot_online ? '登录成功' : 'QQ 已登录 · 接口未启动', d.onebot_online ? 'ok' : 'warn');
-    $('#qrframe').innerHTML = '<div class="placeholder">不用再扫码：QQ 已经登录了。<br>'
-      + '正在自动恢复群文件接口，恢复完成后会直接跳回资源管理器。</div>';
-    if (!autoRecoverTried && !busy && !recovering) {
-      autoRecoverTried = true; autoRecovered = true; recover(true);
-    }
-    return;
-  }
-  if (d.is_login) {
-    pill('#p-phase', '登录成功', 'ok');
-    $('#qrframe').innerHTML = '<div class="placeholder">登录已完成<br>正在自动恢复在线来源…</div>';
-    restore();
-    return;
-  }
-  pill('#p-phase', d.phase_text || '等待扫码', d.qr_image ? '' : 'warn');
-
-  if (d.qr_image) {
-    if (d.qr_key && d.qr_key !== lastQrKey) {
-      if (lastQrKey) banner('检测到二维码已更新，本页已自动换成最新一张。', 'info');
-      else if (!done && !busy) banner('二维码已就绪，请用手机 QQ 扫码并在手机上确认。', 'info');
-      lastQrKey = d.qr_key;
-    }
-    $('#qrframe').innerHTML = '<img alt="QQ 登录二维码" src="' + d.qr_image + '">';
-  } else {
-    $('#qrframe').innerHTML = '<div class="placeholder">'
-      + (d.qr_offline_discarded
-          ? '已丢弃缓存里的旧二维码<br> NapCat 没运行，那张码扫了也不会有反应。<br>'
-          : '暂时没有可用二维码<br>')
-      + '点下方「刷新二维码」，本页会自动拉起 NapCat 并向 QQ 申请全新二维码；<br>'
-      + '想换账号请点上方「退出登录 / 换 QQ 扫码」</div>';
-  }
+  const s = d.session || {}, stage = s.stage || (d.is_login ? 'onebot_starting' : 'requesting_qr');
+  document.body.dataset.stage = stage; setSteps(stage);
+  $('#p-gateway').className = 'live' + (d.napcat_running ? ' on' : '');
+  $('#p-gateway').textContent = d.napcat_running ? '登录服务已连接' : '登录服务未运行';
+  $('#status-title').textContent = s.stage_text || d.phase_text || '正在检查登录状态';
+  $('#status-hint').textContent = d.hint || (stage === 'qr_ready' ? '用手机 QQ 扫描二维码，并在手机上确认登录。' : '请稍候。');
   if (d.login_error) banner('QQ 登录提示：' + d.login_error, 'warn');
-  else if (d.hint && !d.qr_image && !busy) banner(d.hint, 'warn');
-  else if (d.qr_image && d.qr_source && !busy && !lastQrKey) banner('二维码已就绪（' + d.qr_source + '），请扫码。', 'info');
+  else if (s.last_error) banner(s.last_error, 'warn');
 
-  // 网关没跑：本机有保存凭证时优先免扫码快速登录（带 -q 启动 NapCat），
-  // 否则才走二维码流程。两种都不需要用户额外操作。
-  if (d.need_start && !autoStarted && !busy && !done && !recovering) {
-    if (d.quick_uin && !autoRecoverTried) { autoRecoverTried = true; recover(true); }
-    else autoStart();
+  const qrReady = stage === 'qr_ready' && !!d.qr_image;
+  if (qrReady) {
+    $('#qr-stage').className = 'qr-stage ready';
+    if (d.qr_key !== lastQrKey || !$('#qrframe img')) {
+      lastQrKey = d.qr_key || ''; $('#qrframe').innerHTML = '<img alt="QQ 登录二维码" src="' + d.qr_image + '">';
+      banner(everHadQr ? '旧码已替换，请扫描这张新二维码。' : '', 'info'); everHadQr = true;
+    }
+    $('#qr-countdown').textContent = Math.max(0, d.qr_expires_in_s || 0) + ' 秒后自动更新';
+    $('#qr-meter-fill').style.width = Math.max(0, Math.min(100, (d.qr_expires_in_s || 0) / 90 * 100)) + '%';
+  } else {
+    $('#qr-countdown').textContent = stage === 'onebot_starting' ? '群文件接口启动中' : '本轮二维码已收起';
+    $('#qr-meter-fill').style.width = stage === 'onebot_starting' ? '100%' : '0%';
+    if (['scanned','confirming','logging_in'].includes(stage)) setPlaceholder('✓', stage === 'scanned' ? '已扫码。请在手机上点「确认登录」，此时不会更换二维码。' : '手机已确认，QQ 正在验证登录，请稍候。', 'busy scanning');
+    else if (stage === 'onebot_starting') setPlaceholder('↻', 'QQ 已登录，正在启动群文件接口。无需再次扫码。', 'busy scanning');
+    else if (stage === 'ready') setPlaceholder('✓', '登录完成，正在进入资源管理器…', 'busy scanning');
+    else if (stage === 'qr_expired') setPlaceholder('↻', '这张二维码已过期，后台正在获取新码。旧码不会继续显示。', 'busy');
+    else if (stage === 'attention' && d.account_conflict) setPlaceholder('!', '账号冲突：当前 QQ 已在电脑客户端登录。请换一个 QQ 扫码，或退出电脑 QQ 后恢复登录。', 'error');
+    else if (stage === 'attention' && s.reason === 'not_installed') setPlaceholder('!', '尚未安装登录服务，请先运行安装器或连接诊断。', 'error');
+    else if (stage === 'attention' && s.reason === 'login_rolled_back') setPlaceholder('↻', '上一次扫码确认没有完成，QQ 已返回等待扫码状态。请点击下方按钮获取一张全新的二维码。', 'error');
+    else if (stage === 'attention') setPlaceholder('!', s.reason === 'interface_failed' ? '群文件接口自动恢复后仍未就绪。可以无扫码重试一次，或换码。' : '暂时无法取得新二维码，请查看下方操作。', 'error');
+    else if (stage === 'stopped') setPlaceholder('↻', '登录服务尚未运行，点下方按钮自动拉起并生成二维码。', '');
+    else setPlaceholder('↻', stage === 'starting' ? '正在启动登录服务…' : '正在向 QQ 申请一张全新的二维码…', 'busy');
   }
 
-  const accs = (d.accounts || []).filter(a => a.quick);
-  $('#accounts').innerHTML = accs.length
-    ? '<span>本机已保存登录凭证，可免扫码：</span>' + accs.map(a =>
-        `<button class="btn small" data-uin="${a.uin}">一键快速登录 ${a.nick || a.uin}（${a.uin}）</button>`).join('')
-      + '<span>（凭证若也失效会自动回到扫码）</span>'
-    : '';
-  $('#accounts').querySelectorAll('[data-uin]').forEach(el => el.onclick = async () => {
-    banner('正在尝试免扫码快速登录…', 'info');
-    const r = await post('/api/qqlogin/quick', {uin: el.dataset.uin});
-    banner(r.ok ? (r.hint || '已提交快速登录，正在检测结果…') : ('快速登录失败：' + (r.error || '未知原因') + '，请改用扫码。'),
-           r.ok ? 'info' : 'warn');
-  });
+  const canQr = stage === 'qr_ready' || (stage === 'attention' && ['refresh_failed','login_rolled_back'].includes(s.reason));
+  show('#btn-start', stage === 'stopped');
+  show('#btn-qr', canQr); $('#btn-qr').disabled = busy || stage === 'qr_expired' || stage === 'starting';
+  $('#btn-qr').textContent = stage === 'qr_ready' ? '换一张二维码' : (s.reason === 'login_rolled_back' ? '重新开始扫码' : '刷新二维码');
+  show('#btn-recover', stage === 'attention' && s.reason === 'interface_failed');
+  show('#btn-switch-card', stage === 'attention' && d.account_conflict);
+  show('#btn-qr-anyway', stage === 'attention' && s.reason === 'interface_failed');
+  $('#btn-qr').hidden = !canQr;
+  $('#btn-qr-anyway').hidden = !(stage === 'attention' && s.reason === 'interface_failed');
+
+  const st = d.setup || {};
+  $('#setup').innerHTML = `<b>${d.napcat_installed ? '安装正常' : '尚未安装'}</b> · 网关 ${st.webui_online ? '在线' : '离线'} · 群文件接口 ${d.onebot_online ? '在线' : '离线'}` + (d.login_error ? `<br>QQ 提示：${esc(d.login_error)}` : '') + `<br>本次二维码已观察 ${d.qr_age_s || 0} 秒，阶段切换 ${s.stage_age_s || 0} 秒。`;
+  const accs = (d.accounts || []).filter(a => a.quick && a.uin);
+  $('#accounts').innerHTML = accs.length && ['qr_ready','qr_expired','stopped'].includes(stage) ? '<span class="mini">本机已有凭证：</span>' + accs.map(a => `<button class="btn small" data-uin="${esc(a.uin)}">免扫码登录 ${esc(a.nick || a.uin)}</button>`).join('') : '';
+  $('#accounts').querySelectorAll('[data-uin]').forEach(el => el.onclick = () => quickLogin(el.dataset.uin));
+
+  if (stage === 'ready') { setTimeout(restore, 0); return; }
+  if (stage === 'stopped' && !autoStartTried && !busy) { autoStartTried = true; startFresh(); }
+  lastStage = stage;
 }
 
 async function tick() {
-  try {
-    const d = await (await fetch('/api/qqlogin/status', {cache:'no-store'})).json();
-    render(d);
-  } catch (e) {
-    banner('本地服务未响应，请确认资源管理器已启动（双击 start.bat）。', 'warn');
-  }
+  clearTimeout(timer); if (ticking || done) return; ticking = true; let delay = 1500;
+  try { const d = await (await fetch('/api/qqlogin/status', {cache:'no-store'})).json(); render(d); if (['scanned','confirming','logging_in','onebot_starting'].includes(d.session?.stage)) delay = 900; }
+  catch (_) { banner('本地服务暂时无响应，正在重试…', 'warn'); delay = 2200; }
+  finally { ticking = false; if (!done) timer = setTimeout(tick, delay); }
 }
 
-$('#btn-qr').onclick = async () => {
-  if (busy) return;
-  busy = true;
-  $('#btn-qr').disabled = true;
-  banner('正在刷新二维码（NapCat 没运行会自动拉起）…', 'info');
-  try {
-    const r = await post('/api/qqlogin/refresh');
-    if (!r.ok) banner('刷新失败：' + (r.error || '未知原因'), 'warn');
-    else { banner(r.msg || '已申请新二维码…', 'info'); lastQrKey = ''; }
-  } catch (e) { banner('刷新请求失败：' + e, 'warn'); }
-  $('#btn-qr').disabled = false; busy = false;
-  for (let i = 0; i < 5; i++) { await sleep(1200); await tick(); }
-};
+async function startFresh() {
+  if (busy) return; busy = true; lastQrKey = ''; banner('正在启动登录服务并申请新二维码…', 'info');
+  try { const r = await post('/api/qqlogin/refresh'); banner(r.ok ? r.msg : (r.error || '启动失败'), r.ok ? 'info' : 'warn'); } catch (e) { banner('启动失败：' + e.message, 'warn'); }
+  finally { busy = false; tick(); }
+}
+async function refreshManual(force = false) {
+  if (busy) return; busy = true; $('#btn-qr').disabled = true; banner('正在向 QQ 申请不同的新二维码…', 'info');
+  try { const r = await post('/api/qqlogin/refresh'); banner(r.ok ? r.msg : (r.error || '刷新失败'), r.ok ? 'info' : 'warn'); if (r.ok) lastQrKey = ''; }
+  catch (e) { banner('刷新请求失败：' + e.message, 'warn'); }
+  finally { busy = false; $('#btn-qr').disabled = false; tick(); }
+}
+async function quickLogin(uin) {
+  busy = true; banner('正在使用本机保存的凭证登录…', 'info');
+  try { const r = await post('/api/qqlogin/quick', {uin}); banner(r.ok ? (r.hint || '已提交登录，正在检测结果…') : (r.error || '快速登录失败'), r.ok ? 'info' : 'warn'); }
+  catch (e) { banner('快速登录失败：' + e.message, 'warn'); } finally { busy = false; tick(); }
+}
+async function recover() {
+  if (busy || done) return; busy = true; $('#btn-recover').disabled = true; banner('正在执行一次受控恢复，不会更换当前二维码…', 'info');
+  try { const r = await post('/api/qqlogin/recover'); banner(r.ok ? '群文件接口已恢复，正在进入主页…' : (r.error || '恢复未成功'), r.ok ? 'ok' : 'warn'); if (r.ok) { done = true; setTimeout(goHome, 1000); } }
+  catch (e) { banner('恢复请求失败：' + e.message, 'warn'); } finally { busy = false; $('#btn-recover').disabled = false; if (!done) tick(); }
+}
 
-$('#btn-start').onclick = async () => {
-  if (busy) return;
-  busy = true;
-  $('#btn-start').disabled = true; $('#btn-start').textContent = '启动中…';
-  banner('正在重新拉起本机 NapCat…', 'info');
-  try {
-    const r = await post('/api/napcat/start');
-    banner(r.ok ? (r.msg || 'NapCat 已启动') : ('启动失败：' + (r.error || '未知原因')), r.ok ? 'info' : 'warn');
-    lastQrKey = '';
-  } catch (e) { banner('启动请求失败：' + e, 'warn'); }
-  $('#btn-start').disabled = false; $('#btn-start').textContent = '重新启动 NapCat'; busy = false;
-  tick();
+function openSwitch() { $('#switch-modal').hidden = false; }
+function closeSwitch() { $('#switch-modal').hidden = true; }
+$('#btn-switch-qq').onclick = openSwitch; $('#btn-switch-card').onclick = openSwitch; $('#switch-cancel').onclick = closeSwitch;
+$('#switch-confirm').onclick = async () => {
+  closeSwitch(); if (busy) return; busy = true; banner('正在关闭旧账号自动登录并干净重启登录服务…', 'info');
+  try { const r = await post('/api/qqlogin/switch', {}); if (!r.ok) throw new Error(r.error || '换号失败'); banner((r.steps || []).join(' → ') + '；马上显示全新二维码。', 'ok'); lastQrKey = ''; autoStartTried = false; setTimeout(() => location.reload(), 1200); }
+  catch (e) { banner('换号失败：' + e.message, 'warn'); } finally { busy = false; }
 };
-
-$('#btn-recover').onclick = () => recover(false);
 $('#btn-page-reload').onclick = () => location.reload();
-async function switchQQ() {
-  if (recovering) return;
-  if (!window.confirm('将退出当前 QQ 的登录态，重启 NapCat 并生成一张全新二维码，用另一个 QQ 扫码。继续吗？')) return;
-  busy = true;
-  banner('正在退出当前 QQ、重启 NapCat、申请全新二维码（约 10~20 秒）…', 'info');
-  try {
-    const r = await post('/api/qqlogin/switch', {});
-    if (!r.ok) throw new Error(r.error || '未知原因');
-    banner((r.steps || []).join(' → ') + '；页面即将刷新，请用新 QQ 扫码。', 'ok');
-    setTimeout(() => location.reload(), 1600);
-  } catch (e) {
-    banner('换号失败：' + e + '；可再点一次，或回到资源管理器。', 'warn');
-  }
-  busy = false;
-}
-$('#btn-switch-qq').onclick = switchQQ;
-$('#btn-switch-card').onclick = switchQQ;
-$('#btn-qr-anyway').onclick = async () => {
-  autoRecoverTried = true;          // 停止自动恢复，交给用户显式扫码
-  banner('正在向 QQ 申请一张全新的二维码…', 'info');
-  lastQrKey = '';
-  try { const r = await post('/api/qqlogin/refresh'); banner(r.msg || r.error || '已申请新二维码', 'info'); }
-  catch (e) { banner('申请失败：' + e, 'warn'); }
-  tick();
+$('#btn-start').onclick = startFresh; $('#btn-qr').onclick = () => refreshManual(false); $('#btn-recover').onclick = recover; $('#btn-qr-anyway').onclick = () => {
+  const b = $('#btn-qr-anyway'); if (!b) return; lastQrKey = ''; banner('正在重新申请二维码…', 'info'); post('/api/qqlogin/refresh').then(r => { banner(r.ok ? r.msg : (r.error || '申请失败'), r.ok ? 'info' : 'warn'); tick(); });
 };
-
+document.addEventListener('click', e => { const inside = e.target.closest('details.menu'); document.querySelectorAll('details.menu[open]').forEach(d => { if (!inside || d !== inside || e.target.closest('.menu-pop button')) d.removeAttribute('open'); }); });
 tick();
-// 恢复阶段 1.5s 一次（原来 2.5s 体感慢），其余 2s
-setInterval(() => { if (!done && !busy) tick(); }, 1500);
 </script>
 </body>
 </html>
