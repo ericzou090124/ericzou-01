@@ -155,12 +155,17 @@ function renderFiles() {
 async function showPreview(id) {
   const d = await api('/api/file?id=' + encodeURIComponent(id));
   const x = d.item; state.preview = x;
+  const confNum = Number(x.confidence);
+  const confText = Number.isFinite(confNum) ? Math.round(confNum * 100) + '%' : '—';
+  const reason = (x.reason && typeof x.reason === 'object') ? x.reason : {};
+  const mk = reason.model_kind && typeof reason.model_kind === 'object' ? reason.model_kind : null;
+  const modelEvidence = mk ? `<br><span class="mini">模型首选：${esc(mk.label || '—')} ${Math.round(Number(mk.probability || 0) * 100)}% · 原规则：${esc(reason.rule_kind || '—')}${x.engine === 'rules-fallback' ? ' · 模型证据不足，暂用规则，建议复核' : ''}</span>` : '';
   $('#dialog').innerHTML = `
     <div class="dialog-head"><h3>${esc(x.name)}</h3><span class="link dialog-close" id="pv-close">关闭 ✕</span></div>
     <div class="muted" style="line-height:1.9">
       来源：${esc(x.source)} / ${esc(x.group)}<br>
       学科 / 类型：${esc(x.subject || '综合')} · ${esc(x.kind || '其他资料')}<br>
-      <span class="mini">置信度 ${esc(x.confidence ?? '—')} · 引擎 ${esc(x.engine || 'rules')}</span><br>
+      <span class="mini">置信度 ${esc(confText)} · 引擎 ${esc(x.engine || 'rules')}</span>${modelEvidence}<br>
       主题标签：${(x.tags || []).map(esc).join(' / ') || '（无）'}<br>
       群内路径：${esc(x.path)}<br>
       体积：${esc(x.size)} · 上传：${esc(x.uploaded_at || '未知')}<br>

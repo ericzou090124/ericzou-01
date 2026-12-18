@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v3.6.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.7.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -51,7 +51,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | 📥 **QQ 群文件只读盘点** | 通过本机 NapCat（OneBot 11）`get_group_root_files` + `get_group_files_by_folder` **递归遍历全部目录**，只取元数据；接口掉线自动收紧为「离线快照」并锁定下载，恢复在线需用户显式点「刷新来源」 |
-| 🧠 **单值自动分类（v3.2.0 重写）** | 每个文件在「**学科 / 类型 / 来源**」三个维度上**各只有一个值**，因此任意层级节点计数之和**严格等于文件总数**——绝不出现「计数对不上、空分类、错分」。词库全部在 `config.json`（领域 / 29 学科 / 13 类型 + 相关主题别名）；详见 [群文件自动分类](#-群文件自动分类) |
+| 🧠 **单值混合分类（模型 + 规则）** | 每个文件在「**学科 / 类型 / 来源**」三个维度上**各只有一个值**，计数严格一致。文件类型由字符 n-gram 模型保守确认，证据不足时使用收紧后的短语规则；领域预测暂只建议不覆盖。模型、800 条合成种子、真实难例和独立验收结果见 [训练与验收](docs/CLASSIFIER_TRAINING.md) |
 | 🏷️ **多归属主题标签（仅用于搜索召回）** | 同一文件可带多个主题标签，用于搜索召回扩展；但**不进入分类树**，所以不会重复计数 |
 | 🔎 **别名召回，不再漏项** | 搜索词按 `classification.aliases` 与相关主题语义展开：实测搜「高等代数」从旧版 **1 条 → 124 条**；`verify_integrity()` 保证条目数 / id / 标签 / 学科 / 类型不缺失 |
 | 🔑 **QQ 登录本页闭环** | 二维码在资源管理器自己的页面直出、过期自动换新，「刷新二维码」会自动拉起未运行的 NapCat；**不需要打开任何 NapCat 控制台**，登录成功自动恢复在线来源 |
@@ -96,7 +96,7 @@ v3.5.0 把这条线做成「导入完立刻在 Obsidian 里看见结果」的闭
 分类逻辑是**内容驱动**的，代码里没有「学生用 A 目录 / 店主用 B 目录」的分支。每一条记录只有单值 `领域 / 学科 / 类型` 三级 + 多归属 `标签`：
 
 - **学科（subject）**：29 个具体科目（高等代数、复变函数、大学物理、C 语言程序设 计…），文件名/路径命中科目全名会额外加权，避免泛词误判。
-- **类型（kind）**：13 种资源类型（试卷与解析、习题作业、课件资源、上课笔记、实验代码、财务与票据、会议纪要、合同与协议、采购与供应、方案与报告、人事与制度、产品与资料、项目与工程…）。
+- **类型（kind）**：17 种配置类型，新增“实验资料”以区分实验报告/讲义与真正的实验代码。模型对高置信类型接管，低置信保留明确规则；`confidence=0` 的 `rules-fallback` 表示模型与规则证据冲突，建议复核。当前模型不是全量自动分类，真实目录仍保留显式回退与逐条证据。
 - **来源（source）**：`来源 → 群 → 文件夹` 三级，点进去即可按群内真实目录逐级下钻。
 - **多归属标签**：主学科 + 命中领域 + 类型 + 相关主题别名，仅用于搜索召回扩展。
 
@@ -204,9 +204,10 @@ python server.py                      # 浏览器打开 http://127.0.0.1:8787
 | `allowed_ext` | 文档/表格/图片/压缩包 | 允许进入目录的文件扩展名 |
 | `max_download_per_batch` | `30` | 单批下载上限 |
 | `classification.domains` | 8 领域 | 领域关键词 |
-| `classification.subjects` | 29 科目 | 学科关键词（命中全名额外加权） |
-| `classification.kinds` | 13 类型 | 资源类型关键词 |
+| `classification.subjects` | 31 学科（含“综合”） | 学科关键词（命中全名额外加权） |
+| `classification.kinds` | 17 类型 | 资源类型关键词；裸“工程、实验、模拟、程序”不再决定类型 |
 | `classification.aliases` | 相关主题 | 同义/相关主题，用于搜索召回扩展 |
+| `classification.document_classifier` | 已启用，kind 阈值 `0.50` | 模型路径、固定 SHA256、阈值；领域头 `apply_domain=false` |
 | `ai` | 本地模型 | LLM 来源、base_url、model、api_key（写 `state/secrets.json`） |
 
 ---
@@ -217,6 +218,8 @@ python server.py                      # 浏览器打开 http://127.0.0.1:8787
 python tools/smoke_test.py       # 回归自测：分类一致性 / 完整性 / 下载 / AI / 配置 / 集成
 python tools/test_v3.py           # 真实 HTTP 服务端到端（单值分类一致性 / 刷新 / 召回 / 不错分）
 python tools/reclassify.py        # 词库升级后原地重算（带四道门禁）
+python tools/test_document_classifier.py  # 模型哈希 / 留出集 / 接受精度 / 典型错分 / 树计数
+python tools/train_document_classifier.py --update-config  # 需先安装 requirements-training.txt
 ```
 
 ---
@@ -263,6 +266,7 @@ A：不会。工具只用独立新库 `~/Desktop/QQ群资料新库`（v3.6.0 起
 
 ## 版本历史（摘要）
 
+- **v3.7.0**：文档类型升级为可重复训练的字符 n-gram 模型 + 规则回退；800 条多领域合成种子、真实难例与整文件夹隔离验收过程可核验；模型特征仅存 SHA256，真实群文件名和逐条预测不出本机；最终目录 680 条模型确认、946 条规则回退。训练与验收见 [docs/CLASSIFIER_TRAINING.md](docs/CLASSIFIER_TRAINING.md)。
 - **v3.6.0**：修复「手机已同意但电脑不登录」的账号冲突与假二维码、离线批量导入报错 0 份；新增一键恢复登录 / 退出登录换 QQ 扫码 / 刷新网页；当前 QQ 全部群聊可读取并自由添加切换；新建并登记独立 Obsidian 新库，实测导入 30/30、库内共 55 份；扫描件无正文如实说明。自测 ALL PASS / 85/85。
 - **v3.5.0**：AI 搜索泛化（语料自适应词典，任意学科自动召回，不再只擅长四六级）；读取并框选本 QQ 全部群（实测 28 个）；导入后自动打开 Obsidian、生成导入报告、🆕 落在原有分类、可选已有库/新建库；库内 AI 覆盖全部目录并可读取完整正文；插件 v1.2.0。自测 ALL PASS / 66/66。
 - **v3.4.0**：修复四六级真题 AI 漏检与 CET 错分；AI 搜索智能（维度感知 / 别名扩展 / 分级降级 / 具体编号精准召回）；新建独立 Obsidian 库、铺清主页完整链路、库内 AI 检索与插件增强；离线导入兜底；实测 20 份真实文件全链路通过。

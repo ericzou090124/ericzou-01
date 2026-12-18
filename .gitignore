@@ -19,6 +19,13 @@ tools/venv/
 *.egg-info/
 node_modules/
 
+# 分类模型的本机验收产物：真实目录预测、难例与误差报告可能含群文件名，禁止提交。
+# 合成种子、训练代码、脱敏模型（特征仅存 SHA256）可以入库。
+reports/
+training/classification/v1/real_kind_train.jsonl
+training/classification/v1/real_kind_test.jsonl
+training/classification/v1/real_kind_manifest.json
+
 # 编辑器 / 工具残留
 .wbapp/
 *.swp

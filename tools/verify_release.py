@@ -52,6 +52,7 @@ KEY_FILES = (
     "docs/INSTALL.md", "docs/FEATURES.md", "web/index.html", "web/app.js",
     "web/login.html", "web/setup.html",
     "lib/index.py", "lib/ai.py", "lib/napcat_setup.py", "lib/classify.py",
+    "lib/document_classifier.py", "models/document_classifier_v1.json.gz",
     "lib/catalog.py", "lib/vault.py", "lib/vocab.py", "lib/localimport.py", "lib/download.py",
     "lib/qq.py", "lib/qqlogin.py", "lib/napcat_launch.py",
     "tools/smoke_test.py", "tools/test_v3.py", "tools/setup_napcat.bat",

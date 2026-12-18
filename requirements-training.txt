@@ -1,0 +1,3 @@
+# Optional: only needed to rebuild models/document_classifier_v1.json.gz.
+# Runtime classification uses Python's standard library only.
+scikit-learn==1.10.0

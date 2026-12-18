@@ -36,7 +36,8 @@ OUT = ROOT / "resource-manager-installer.bat"
 
 # 不纳入安装包的路径片段（相对 ROOT）
 EXCLUDE_DIRS = {".git", "state", "venv", "tools/venv", ".venv", "__pycache__",
-                ".wbapp", "node_modules", ".idea", ".vscode", "dist", "build"}
+                ".wbapp", "node_modules", ".idea", ".vscode", "dist", "build",
+                "training", "reports"}
 EXCLUDE_FILES = {"secrets.json", "resource-manager-installer.bat",
                  ".coverage", "pytest.ini"}
 EXCLUDE_SUFFIX = {".pyc", ".tmp", ".log", ".bak", ".swp"}

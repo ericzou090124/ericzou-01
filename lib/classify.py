@@ -13,6 +13,32 @@ domain / subject / kind / tags，界面树也只用这三个单值维度。
 """
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
+_MODEL_CACHE: dict[str, object] = {}
+
+
+def _document_model(c: dict):
+    """Load the optional exported model lazily; bad/missing files fall back to rules."""
+    st = c.get("document_classifier") or {}
+    if not st.get("enabled"):
+        return None, ""
+    rel = str(st.get("path") or "models/document_classifier_v1.json.gz")
+    path = (Path(__file__).resolve().parent.parent / rel).resolve()
+    try:
+        raw = path.read_bytes()
+        want = str(st.get("sha256") or "")
+        got = hashlib.sha256(raw).hexdigest()
+        if want and got != want:
+            return None, "model_sha256_mismatch"
+        if got not in _MODEL_CACHE:
+            from .document_classifier import DocumentClassifier
+            _MODEL_CACHE[got] = DocumentClassifier.load(path)
+        return _MODEL_CACHE[got], ""
+    except Exception as e:
+        return None, "model_unavailable:" + type(e).__name__
+
 
 def _kw_weight(k: str) -> int:
     """长关键词更可信：『高等代数』比『代数』更有判别力。"""
@@ -114,12 +140,45 @@ def classify_extended(row: dict, cfg: dict) -> dict:
     不引入任何多值树维度，从根本上杜绝「计数对不上 / 空分类 / 错分」。
     genre / topics / modality 仅作为占位兼容字段（恒为空），不在任何界面树中使用。
     """
+    c = cfg.get("classification") or {}
     domain, subject, kind, tags = classify_full(row, cfg)
-    return {
+    out = {
         "domain": domain, "subject": subject, "kind": kind, "tags": tags,
         "genre": "", "topics": [], "modality": "",
         "confidence": 1.0, "reason": {"matched": sorted(tags)[:8]}, "engine": "rules",
     }
+    model, load_error = _document_model(c)
+    if model is not None:
+        st = c.get("document_classifier") or {}
+        threshold = float(st.get("kind_threshold", model.threshold))
+        pred = model.predict(row)
+        kp = pred["kind"]
+        rule_kind = kind
+        accepted = (kp["probability"] >= threshold and
+                    kp["label"] in set(model.tasks["kind"]["labels"]))
+        if accepted:
+            kind = kp["label"]
+            if rule_kind != kind:
+                # A rule-kind tag must not survive as stale evidence after the
+                # single-valued kind has changed. Other dimensional tags stay.
+                tags = [t for t in tags if t != rule_kind]
+                if kind not in tags:
+                    tags = sorted(set(tags) | {kind}, key=lambda t: (-len(t), t))[:12]
+            confidence = kp["probability"]
+            engine = "hybrid-model-v1"
+        else:
+            # Keep deterministic explicit-phrase rules as the safe fallback.
+            # Confidence is the model probability for the selected rule label
+            # only when model and rule agree; otherwise it is explicitly zero.
+            confidence = kp["probability"] if kp["label"] == rule_kind else 0.0
+            engine = "rules-fallback"
+        out.update({"kind": kind, "tags": tags, "confidence": round(confidence, 6), "engine": engine,
+                    "reason": {"matched": sorted(tags)[:8], "rule_kind": rule_kind,
+                               "model_version": pred["version"], "model_threshold": threshold,
+                               "model_kind": kp, "model_domain_advisory": pred["domain"]}})
+    elif load_error:
+        out["reason"]["model_load_error"] = load_error
+    return out
 
 
 def expand_query(q: str, cfg: dict) -> list[str]:

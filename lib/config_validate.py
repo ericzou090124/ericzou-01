@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from . import config
@@ -64,5 +65,17 @@ def validate() -> dict:
     if not isinstance(port, int) or not (1 <= port <= 65535):
         errors.append(f"port={port!r} 非法（应为 1-65535 整数）")
 
+    # 7) Optional trained document classifier. A missing or corrupted artifact
+    # must be visible at startup; classify.py itself degrades to rules.
+    model = ((cfg.get("classification") or {}).get("document_classifier") or {})
+    if model.get("enabled"):
+        mp = Path(__file__).resolve().parent.parent / str(model.get("path") or "")
+        if not mp.is_file():
+            errors.append(f"分类模型文件不存在：{mp}")
+        else:
+            digest = hashlib.sha256(mp.read_bytes()).hexdigest()
+            if model.get("sha256") and digest != model.get("sha256"):
+                errors.append("分类模型 SHA256 不匹配，可能文件损坏或被替换，请重新运行训练")
+
     return {"ok": not errors, "errors": errors, "warnings": warnings,
-            "checked": ["vault", "qq_groups", "allowed_ext", "ai", "max_download_per_batch", "host/port"]}
+            "checked": ["vault", "qq_groups", "allowed_ext", "ai", "max_download_per_batch", "host/port", "classifier_model"]}
