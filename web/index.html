@@ -3,94 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1220">
 <title>资源管理 · 本地知识库</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">资源管理 <span class="sub">本地知识库</span></div>
-  <nav class="crumb" id="crumb"></nav>
-  <div class="spacer"></div>
-  <div class="search-wrap">
-    <input id="search" class="search" placeholder="搜索文件名 / 关键词…">
-    <button id="btn-ask-search" class="btn small" title="用 AI 基于当前范围回答">问 AI</button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="brand-copy"><strong>资源管理</strong><small>LOCAL KNOWLEDGE</small></span>
   </div>
-  <button id="btn-login" class="btn">QQ 登录</button>
-  <button id="btn-switch-qq" class="btn" title="退出当前 QQ，换另一个 QQ 扫码登录">换 QQ 扫码</button>
-  <button id="btn-refresh" class="btn">刷新来源</button>
-  <button id="btn-reload" class="btn" title="重新载入本页">刷新网页</button>
-  <button id="btn-groups" class="btn">群聊</button>
-  <button id="btn-settings" class="btn">设置</button>
+
+  <div class="search-wrap">
+    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+    <input id="search" class="search" placeholder="搜索文件名或关键词…" autocomplete="off">
+    <button id="btn-ask-search" class="ask-inline" title="用 AI 回答当前搜索词"><span>✦</span> 问 AI</button>
+  </div>
+
+  <div class="top-actions">
+    <button id="btn-login" class="btn status-btn"><span class="status-dot"></span><span>QQ 登录</span></button>
+    <button id="btn-refresh" class="btn btn-quiet" title="只读同步最新群文件目录" aria-label="同步来源">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.1"></path><path d="M20 4v7h-7"></path></svg><span>同步来源</span>
+    </button>
+    <details class="menu">
+      <summary class="btn icon-btn" aria-label="更多操作" title="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg></summary>
+      <div class="menu-pop">
+        <div class="menu-label">账号与来源</div>
+        <button id="btn-switch-qq">换 QQ 扫码</button>
+        <button id="btn-groups">管理群聊</button>
+        <div class="menu-sep"></div>
+        <button id="btn-reload">重新载入页面</button>
+        <button id="btn-settings">模型与接口设置</button>
+      </div>
+    </details>
+  </div>
+  <nav class="crumb is-root" id="crumb" aria-label="当前位置"></nav>
 </header>
 
 <div id="setup-banner" class="setup-banner hidden"></div>
 
-<section class="vault-strip" id="vault-strip">
-  <div class="vs-head">
-    <div class="vs-title">Obsidian 知识库 <span class="vs-sub">完整链路 · 自动分类</span></div>
-    <div class="vs-path" id="vault-path" title="点击复制库路径">读取中…</div>
-  </div>
-  <div class="vs-flow">
-    <span class="vs-step"><i>1</i>分类整理</span><span class="vs-arrow">→</span>
-    <span class="vs-step"><i>2</i>一键批量导入</span><span class="vs-arrow">→</span>
-    <span class="vs-step"><i>3</i>自动分类入库</span><span class="vs-arrow">→</span>
-    <button id="btn-vault-obsidian" class="vs-step vs-step-btn" title="立即在 Obsidian 打开本库"><i>4</i>Obsidian 打开 + AI 检索</button>
-  </div>
-  <div class="vs-foot">
-    <div class="vs-stat" id="vault-stat">正在读取库状态…</div>
-    <div class="row gap">
-      <button id="btn-vault-import" class="btn small primary">一键批量导入到 Obsidian</button>
-      <button id="btn-vault-obsidian2" class="btn small">在 Obsidian 打开</button>
-      <button id="btn-vault-target" class="btn small">挑选 / 新建库</button>
-      <button id="btn-vault-search" class="btn small">库内 AI 检索</button>
-      <button id="btn-vault-open" class="btn small">打开库文件夹</button>
-      <button id="btn-vault-init" class="btn small">初始化 / 重建大纲</button>
+<section class="vault-strip" id="vault-strip" aria-label="Obsidian 知识库">
+  <div class="vault-orb" aria-hidden="true"></div>
+  <div class="vault-copy">
+    <div class="eyebrow"><span></span> OBSIDIAN · 自动分类入库 · 库内 AI 检索</div>
+    <div class="vs-head">
+      <div>
+        <div class="vs-title">把零散资料，整理成第二大脑</div>
+        <div class="vs-path" id="vault-path" title="点击复制库路径">正在连接知识库…</div>
+      </div>
     </div>
+    <div class="vs-progress" aria-label="知识库入库进度"><div class="vs-bar"><span id="vault-progress-fill"></span></div><strong id="vault-percent">0%</strong></div>
+    <div class="vs-stat" id="vault-stat">正在读取库状态…</div>
   </div>
-  <div class="vs-note" id="vault-note">导入完成后会自动打开 Obsidian 并显示「本次导入报告」：新文件在原有分类里带 🆕 标记，正文全文写入笔记，库内 AI 可读取全部已导入内容。</div>
+  <div class="vault-actions">
+    <button id="btn-vault-import" class="btn primary hero-btn" title="一键批量导入"><span>导入到 Obsidian</span><small>一键批量导入</small></button>
+    <button id="btn-vault-obsidian2" class="btn glass-btn"><span>在 Obsidian 打开</span><span aria-hidden="true">↗</span></button>
+    <details class="menu">
+      <summary class="btn glass-btn">库管理 <span aria-hidden="true">⌄</span></summary>
+      <div class="menu-pop menu-pop-wide">
+        <button id="btn-vault-target">挑选 / 新建库</button>
+        <button id="btn-vault-search">库内 AI 检索</button>
+        <button id="btn-vault-open">打开库文件夹</button>
+        <div class="menu-sep"></div>
+        <button id="btn-vault-init">初始化 / 重建大纲</button>
+      </div>
+    </details>
+  </div>
+  <div class="vs-note" id="vault-note">导入后自动生成分类笔记、多级大纲与导入报告，新文件带 🆕 标记，正文和元数据都可检索。</div>
 </section>
 
 <div class="layout">
   <aside class="left">
-    <section class="card">
-      <div class="row between"><h3>分类方式</h3></div>
-      <select id="dim" class="mini">
-        <option value="subject" selected>按学科</option>
-        <option value="kind">按类型</option>
-        <option value="source">按来源</option>
-      </select>
-      <div class="row between" style="margin-top:10px"><span class="muted mini">群聊范围</span></div>
-      <select id="group-focus" class="mini">
-        <option value="">全部群聊</option>
-      </select>
+    <section class="card filters-card">
+      <div class="card-heading"><span class="eyebrow">VIEW</span><h3>浏览方式</h3></div>
+      <label class="field"><span>分类依据</span>
+        <select id="dim" class="control">
+          <option value="subject" selected>按学科浏览</option>
+          <option value="kind">按资料类型</option>
+          <option value="source">按群内来源</option>
+        </select>
+      </label>
+      <label class="field"><span>群聊范围</span>
+        <select id="group-focus" class="control"><option value="">全部群聊</option></select>
+      </label>
     </section>
-    <section class="card grow">
-      <div class="row between"><h3>分类大纲</h3><span class="muted mini" id="tree-hint">点击展开</span></div>
+    <section class="card grow tree-card">
+      <div class="card-heading inline"><div><span class="eyebrow">OUTLINE</span><h3>分类大纲</h3></div><span class="hint" id="tree-hint">点选下钻</span></div>
       <div id="tree" class="tree"></div>
     </section>
     <section class="card stats" id="stats"></section>
   </aside>
 
   <main class="center">
-    <div class="row between head">
-      <div><h2 id="node-title">全部资源</h2><div id="node-sub" class="muted"></div></div>
-      <div class="row gap">
-        <button id="btn-select-all" class="btn small">全选本页</button>
-        <button id="btn-download-selected" class="btn small primary">下载已选</button>
-        <button id="btn-download-category" class="btn small warn">整类下载</button>
+    <div class="center-head">
+      <div>
+        <span class="eyebrow">LIBRARY</span>
+        <h2 id="node-title">全部资源</h2>
+        <div id="node-sub" class="muted"></div>
+      </div>
+      <div class="selection-actions">
+        <button id="btn-select-all" class="btn text-btn">全选本页</button>
+        <button id="btn-download-selected" class="btn primary" disabled>下载所选</button>
       </div>
     </div>
     <div id="children" class="children"></div>
-    <div class="kindbar" id="kindbar"></div>
+    <div class="list-heading"><div><span class="eyebrow">FILES</span><h3>文件列表</h3></div><div class="kindbar" id="kindbar"></div></div>
     <div id="files" class="files"></div>
   </main>
 
   <aside class="right">
     <section class="card grow ai-card" id="ai-card">
-      <div class="row between"><h3>AI 问答</h3><label class="mini"><input type="checkbox" id="fast"> 快速</label></div>
-      <div class="muted" id="ai-scope" style="margin-bottom:6px">范围：全部</div>
+      <div class="ai-head">
+        <div class="ai-title"><span class="ai-spark">✦</span><div><span class="eyebrow">ASSISTANT</span><h3>AI 问答</h3></div></div>
+        <label class="switch" title="使用本地检索快速作答"><input type="checkbox" id="fast"><span class="switch-track"></span><span>快速</span></label>
+      </div>
+      <div class="ai-scope" id="ai-scope">范围：全部资料</div>
       <div id="chat" class="chat"></div>
-      <div class="row gap"><input id="ask" class="ask" placeholder="口语提问，如：高数期末真题有哪些？"><button id="btn-ask" class="btn primary small">提问</button></div>
+      <div class="ask-box"><input id="ask" class="ask" placeholder="问知识库，例如：高数期末真题有哪些？"><button id="btn-ask" class="btn primary send-btn" aria-label="发送问题">↑</button></div>
       <div class="chips" id="chips"></div>
     </section>
   </aside>

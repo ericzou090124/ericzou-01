@@ -32,23 +32,21 @@ async function loadState() {
   window.__cap = d.download_cap || 30;
   const on = d.source.mode === 'live';
   const loginBtn = $('#btn-login');
-  loginBtn.className = on ? 'btn' : 'btn warn';
+  loginBtn.className = on ? 'btn status-btn' : 'btn status-btn warn';
+  loginBtn.lastElementChild.textContent = on ? 'QQ 在线' : 'QQ 登录';
   loginBtn.title = on ? 'QQ 已在线，可打开登录页查看状态' : 'QQ 登录态失效，打开网页扫码登录';
   const offlineNote = (!on && (d.source.errors || []).length)
-    ? `<div class="mini" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--warn-bg);color:var(--warn)">${esc(d.source.errors[0])}<br>通常是本机 NapCat 没运行。点「启动 NapCat」可自动拉起，或右上角「QQ 登录」网页里扫码：<button class="btn small primary" id="sb-napcat">启动 NapCat</button></div>`
+    ? `<div class="offline-box"><b>QQ 暂未连接</b>，当前展示离线快照。<br>${esc(d.source.errors[0])}<br><button class="ask-inline" id="sb-napcat">启动 NapCat</button></div>`
     : '';
   $('#stats').innerHTML = `
-    <div class="row between"><span>QQ 群文件</span><span class="badge ${on ? '' : 'warn'}">${on ? '在线' : (d.source.mode === 'snapshot' ? '离线快照' : '未连接')}</span></div>
+    <div class="source-head"><strong>QQ 群文件</strong><span class="badge ${on ? '' : 'warn'}">${on ? '在线' : (d.source.mode === 'snapshot' ? '离线快照' : '未连接')}</span></div>
     ${offlineNote}
-    <div class="muted" style="font-size:11px;margin:6px 0">${esc(Object.entries(d.source.groups || {}).map(([k,v]) => `${k} ${v.files}`).join(' · '))}</div>
-    <hr>
-    <div>授权可见 <b>${d.counts.total}</b> 份</div>
-    <div>已下载 <b>${d.counts.downloaded}</b> · 仅元数据 <b>${d.counts.metadata_only}</b></div>
-    <div>${d.counts.subjects} 个学科 · ${d.counts.kinds} 种类型 · ${d.counts.sources} 个来源</div>
-    <div>${d.counts.tags} 个主题标签 · 覆盖 ${d.counts.tagged} 份</div>
-    <div class="${d.integrity.ok === false ? 'bad' : 'muted'}">${d.integrity.ok === false ? '⚠ 分类完整性校验异常' : '分类完整 · 无缺项漏项 ✓'}</div>
-    <div class="muted">合计约 ${(d.counts.size_bytes/1024/1024/1024).toFixed(2)} GB</div>
-    <div class="muted">单批下载上限 ${d.download_cap} 个文件</div>`;
+    <div class="stat-grid">
+      <div class="stat-tile"><strong>${d.counts.total}</strong><small>可见资料</small></div>
+      <div class="stat-tile"><strong>${d.counts.downloaded}</strong><small>已下载到本地</small></div>
+    </div>
+    <div class="footline"><span>${d.counts.subjects} 学科 · ${d.counts.kinds} 类型</span><span>${(d.counts.size_bytes/1024/1024/1024).toFixed(2)} GB</span></div>
+    <div class="footline" style="margin-top:4px"><span class="${d.integrity.ok === false ? 'bad' : 'good-dot'}">${d.integrity.ok === false ? '分类完整性异常' : '分类校验通过'}</span><span>${d.counts.groups} 个群聊</span></div>`;
   // 群聊范围下拉：用已纳入搜索池的群（SOURCE_STATUS.groups 的键即群显示名）
   const gf = $('#group-focus');
   const groups = Object.keys(d.source.groups || {});
@@ -74,7 +72,7 @@ function renderCrumb() {
   const parts = ['<span>全部</span>'];
   let acc = [];
   state.path.forEach((n, i) => { acc.push(n); parts.push(`<span>›</span><b data-i="${i}">${esc(n)}</b>`); });
-  $('#crumb').innerHTML = parts.join(' ');
+  const crumb = $('#crumb'); crumb.innerHTML = parts.join(' '); crumb.classList.toggle('is-root', !state.path.length);
   $('#crumb').querySelectorAll('b').forEach(el => el.onclick = () => {
     state.path = state.path.slice(0, +el.dataset.i + 1); reload();
   });
@@ -104,14 +102,14 @@ async function reload() {
   });
   $('#children').innerHTML = t.children.map(c =>
     `<div class="child" data-name="${esc(c.name)}"><div class="t">${esc(c.name)}</div>
-     <div class="d">${c.count} 份 · 已下载 ${c.downloaded} · ${esc(c.size)}</div></div>`
+     <div class="d">${c.count} 份资料 · ${esc(c.size)}</div></div>`
   ).join('');
   $('#children').querySelectorAll('[data-name]').forEach(el => el.onclick = () => {
     state.path.push(el.dataset.name); state.selected.clear(); state.kind = ''; state.kindOptions = []; reload();
   });
   state.files = f.items;
-  const cap = f.truncated ? `（当前显示前 ${f.shown} 份，可继续下钻缩小范围）` : '';
-  $('#node-sub').textContent = `${f.total} 份文件${cap}${t.children.length ? ' · 可继续下钻到下一级' : ' · 当前层级为末级'}`;
+  const cap = f.truncated ? ` · 显示前 ${f.shown} 份` : '';
+  $('#node-sub').textContent = `${f.total} 份文件${cap}${t.children.length ? ' · 点分类卡片继续下钻' : ''}`;
   renderKindBar();
   renderFiles();
   $('#ai-scope').textContent = '范围：' + (state.path.length ? state.path.join(' › ') : '全部') + (state.kind ? ' › ' + state.kind : '') + (state.group ? ' › ' + state.group : '');
@@ -135,21 +133,33 @@ function renderKindBar() {
 
 function renderFiles() {
   if (!state.files.length) { $('#files').innerHTML = '<div class="empty">没有匹配的文件</div>'; return; }
-  $('#files').innerHTML = state.files.map((x, i) => `
-    <div class="file">
-      <input type="checkbox" data-id="${esc(x.id)}" ${state.selected.has(x.id) ? 'checked' : ''} ${x.downloaded ? 'disabled' : ''}>
-      <div class="name">${hl(x.name)}
-        <div class="meta">学科 ${hl(x.subject || '综合')} · 类型 ${hl(x.kind || '其他资料')} · ${esc(x.size)}${x.downloaded ? ' · <span style="color:var(--ok)">已下载</span>' : ' · <span style="color:var(--warn)">仅元数据 · 未下载</span>'}${x.summary ? ' · ' + hl(x.summary.slice(0, 42)) : ''}</div>
-        <div class="meta">来源 ${esc(x.source)} / ${esc(x.group)}${(x.tags || []).length ? ' · 标签：' + hl((x.tags || []).slice(0, 4).join(' / ')) : ''}</div>
+  $('#files').innerHTML = state.files.map((x) => {
+    const raw = String(x.ext || (String(x.name || '').includes('.') ? String(x.name).split('.').pop() : '')).replace(/^\./, '').toLowerCase();
+    const label = (raw.slice(0, 4) || 'FILE').toUpperCase();
+    const cls = raw.replace(/[^a-z0-9]/g, '').slice(0, 5) || 'file';
+    const status = x.downloaded ? '<span style="color:var(--ok)">已下载</span>' : '<span style="color:var(--warn)">待下载</span>';
+    return `<div class="file">
+      <input type="checkbox" data-id="${esc(x.id)}" aria-label="选择 ${esc(x.name)}" ${state.selected.has(x.id) ? 'checked' : ''} ${x.downloaded ? 'disabled' : ''}>
+      <span class="file-icon ft-${cls}" aria-hidden="true">${esc(label)}</span>
+      <div class="name" title="${esc(x.name)}">${hl(x.name)}
+        <div class="meta">${hl(x.subject || '综合')} · ${hl(x.kind || '其他资料')}<span class="sep">•</span>${esc(x.group || x.source || 'QQ 群')}<span class="sep">•</span>${esc(x.size)}<span class="sep">•</span>${status}${x.summary ? '<span class="sep">•</span>' + hl(x.summary.slice(0, 30)) : ''}</div>
       </div>
       <span class="link" data-id="${esc(x.id)}">预览</span>
-    </div>`).join('');
+    </div>`;
+  }).join('');
   $('#files').querySelectorAll('input[data-id]').forEach(el => el.onchange = () => {
     el.checked ? state.selected.add(el.dataset.id) : state.selected.delete(el.dataset.id);
-    $('#btn-download-selected').textContent = `下载已选（${state.selected.size}）`;
+    updateSelectionUi();
   });
   $('#files').querySelectorAll('.link').forEach(el => el.onclick = () => showPreview(el.dataset.id));
-  $('#btn-download-selected').textContent = `下载已选（${state.selected.size}）`;
+  updateSelectionUi();
+}
+
+function updateSelectionUi() {
+  const btn = $('#btn-download-selected');
+  const n = state.selected.size;
+  btn.textContent = n ? `下载所选 · ${n}` : '下载所选';
+  btn.disabled = n === 0;
 }
 
 async function showPreview(id) {
@@ -387,18 +397,21 @@ async function groupsModal() {
 async function loadVault() {
   try {
     const v = await api('/api/vault/status');
-    $('#vault-path').textContent = `库：${v.path}` + (v.plugin ? ' · AI 插件已装' : '') + (v.obsidian_auto_open ? ' · 导入后自动打开' : '');
+    const pct = v.total ? Math.max(0, Math.min(100, Math.round(v.downloaded / v.total * 100))) : 0;
+    $('#vault-progress-fill').style.width = pct + '%';
+    $('#vault-percent').textContent = pct + '%';
+    $('#vault-path').textContent = `${v.path} · AI ${v.plugin ? '已就绪' : '待部署'}`;
     $('#vault-path').title = '点击复制库路径：' + v.path;
     $('#vault-path').onclick = () => { navigator.clipboard.writeText(v.path); toast('库路径已复制，可在 Obsidian 里「打开文件夹作为库」'); };
     let localHint = '';
     try {
       const ls = await api('/api/local/scan');
       window.__local = ls;
-      if (ls.pending > 0) localHint = ` · <b>本地已另存 ${ls.pending} 份</b>（QQ 离线时可直接导入）`;
+      if (ls.pending > 0) localHint = `<span class="dot">•</span>本机已有 <b>${ls.pending}</b> 份可离线导入`;
     } catch (_) { /* 只读盘点失败不影响主链路 */ }
-    const reportHint = v.report_exists ? ` · <b>导入报告已生成</b>（🆕 ${v.recent} 份）` : '';
-    $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total} 份 · 待导入 <b>${v.pending}</b> 份 · 笔记 <b>${v.notes}</b> 篇 · 大纲 <b>${v.outlines}</b> 页${reportHint}${localHint}`;
-    $('#vault-note').textContent = `导入完成会自动打开 Obsidian 的「本次导入报告」：新文件在原有分类里带 🆕 标记，正文全文写入笔记，库内 AI 可读取全部已导入内容。导入需显式确认，单批最多 ${window.__cap || 30} 个；QQ 接口不可用时自动改从本机已另存的群文件导入。`;
+    const reportHint = v.report_exists ? `<span class="dot">•</span>最近导入 <b>${v.recent}</b> 份` : '';
+    $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total}<span class="dot">•</span>待导入 <b>${v.pending}</b>${localHint}${reportHint}`;
+    $('#vault-note').textContent = `导入后自动生成分类笔记、多级大纲与导入报告，新文件带 🆕 标记。每批最多 ${window.__cap || 30} 个文件；QQ 离线时可使用本机已另存的群文件。`;
   } catch (e) { $('#vault-stat').textContent = '库状态读取失败：' + e.message; }
 }
 
@@ -590,7 +603,8 @@ const openInObsidian = async (file) => {
                    : ('未能自动打开，库路径：' + r.path), 8000);
   } catch (e) { toast('打开失败：' + e.message); }
 };
-$('#btn-vault-obsidian').onclick = () => openInObsidian('');
+const legacyVaultOpenBtn = $('#btn-vault-obsidian');
+if (legacyVaultOpenBtn) legacyVaultOpenBtn.onclick = () => openInObsidian('');
 $('#btn-vault-obsidian2').onclick = () => openInObsidian('');
 $('#btn-vault-open').onclick = async () => {
   try { const r = await api('/api/vault/open', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
@@ -606,12 +620,13 @@ $('#btn-vault-init').onclick = async () => {
 
 $('#btn-login').onclick = () => window.open('/login', '_blank');
 $('#btn-refresh').onclick = async () => {
-  $('#btn-refresh').disabled = true; $('#btn-refresh').textContent = '刷新中…';
+  const refreshLabel = $('#btn-refresh').querySelector('span');
+  $('#btn-refresh').disabled = true; if (refreshLabel) refreshLabel.textContent = '同步中…';
   try { const r = await api('/api/refresh', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
     toast(`刷新完成：${r.mode} · ${r.items} 条元数据（仅只读，未下载任何文件）${r.errors?.length ? ' · ' + r.errors[0] : ''}`, 7000);
     await loadState(); await reload();
   } catch (e) { toast('刷新失败：' + e.message); }
-  $('#btn-refresh').disabled = false; $('#btn-refresh').textContent = '刷新来源';
+  $('#btn-refresh').disabled = false; if (refreshLabel) refreshLabel.textContent = '同步来源';
 };
 $('#dim').onchange = () => { state.dim = $('#dim').value; state.path = []; state.selected.clear(); state.kind = ''; state.kindOptions = []; reload(); };
 $('#search').oninput = (e) => { state.search = e.target.value; clearTimeout(state._t); state._t = setTimeout(reload, 240); };
@@ -619,7 +634,8 @@ $('#btn-select-all').onclick = () => {
   state.files.filter(f => !f.downloaded).forEach(f => state.selected.add(f.id)); renderFiles();
 };
 $('#btn-download-selected').onclick = () => confirmDownload([...state.selected], 'selection', '');
-$('#btn-download-category').onclick = () => {
+const downloadCategoryBtn = $('#btn-download-category');
+if (downloadCategoryBtn) downloadCategoryBtn.onclick = () => {
   if (!state.path.length) return toast('请先下钻到一个具体分类，再执行整类下载');
   const ids = state.files.filter(f => !f.downloaded).map(f => f.id);
   if (!ids.length) return toast('当前分类没有待下载文件');
@@ -630,6 +646,12 @@ $('#ask').onkeydown = (e) => { if (e.key === 'Enter') ask($('#ask').value); };
 $('#btn-settings').onclick = settingsModal;
 $('#btn-groups').onclick = groupsModal;
 $('#btn-reload').onclick = () => location.reload();
+
+// 原生 details 菜单：点外部或点具体操作后自动收起，避免浮层挡住页面。
+document.addEventListener('click', (e) => {
+  const inside = e.target.closest('details.menu');
+  document.querySelectorAll('details.menu[open]').forEach((d) => { if (!inside || d !== inside || e.target.closest('.menu-pop button')) d.removeAttribute('open'); });
+});
 
 // v3.6.0：一键刷新网页 + 退出当前 QQ / 换号重新扫码
 async function switchQQModal() {
@@ -684,7 +706,7 @@ async function checkSetup() {
     if (!d.done) {
       const b = $('#setup-banner');
       b.classList.remove('hidden');
-      b.innerHTML = '👋 <b>第一次用？</b> 点顶栏「群聊」读取并框选你要搜索的 QQ 群，再点「刷新来源」即可开始分类整理。'
+      b.innerHTML = '👋 <b>第一次用？</b> 点右上角「••• → 管理群聊」框选要搜索的 QQ 群，再点「同步来源」即可开始分类整理。'
         + ' <button class="btn small primary" id="sb-go">去框选群聊</button>'
         + ' <span class="muted">没登录也能先框选本机已缓存的群。</span>';
       $('#sb-go').onclick = groupsModal;

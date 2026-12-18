@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v3.7.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.8.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -266,6 +266,7 @@ A：不会。工具只用独立新库 `~/Desktop/QQ群资料新库`（v3.6.0 起
 
 ## 版本历史（摘要）
 
+- **v3.8.0**：主页视觉与信息架构重做。顶栏收敛为 QQ 登录、同步来源和更多菜单；知识库区只保留导入、打开、库管理三个主入口，低频操作收进下拉菜单；新增渐变光晕背景、毛玻璃卡片、入库进度、文件类型图标、单行类型筛选和完整的窄屏适配。资料区在手机宽度优先展示，不再横向溢出。
 - **v3.7.0**：文档类型升级为可重复训练的字符 n-gram 模型 + 规则回退；800 条多领域合成种子、真实难例与整文件夹隔离验收过程可核验；模型特征仅存 SHA256，真实群文件名和逐条预测不出本机；最终目录 680 条模型确认、946 条规则回退。训练与验收见 [docs/CLASSIFIER_TRAINING.md](docs/CLASSIFIER_TRAINING.md)。
 - **v3.6.0**：修复「手机已同意但电脑不登录」的账号冲突与假二维码、离线批量导入报错 0 份；新增一键恢复登录 / 退出登录换 QQ 扫码 / 刷新网页；当前 QQ 全部群聊可读取并自由添加切换；新建并登记独立 Obsidian 新库，实测导入 30/30、库内共 55 份；扫描件无正文如实说明。自测 ALL PASS / 85/85。
 - **v3.5.0**：AI 搜索泛化（语料自适应词典，任意学科自动召回，不再只擅长四六级）；读取并框选本 QQ 全部群（实测 28 个）；导入后自动打开 Obsidian、生成导入报告、🆕 落在原有分类、可选已有库/新建库；库内 AI 覆盖全部目录并可读取完整正文；插件 v1.2.0。自测 ALL PASS / 66/66。
