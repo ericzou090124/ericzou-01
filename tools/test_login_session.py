@@ -68,6 +68,9 @@ def main():
     check("explicit fresh code starts a new visible attempt",fresh.stage=="qr_ready" and fresh.qr_visible and rb.reason=="",str(fresh))
 
     # Controller executes only the one action authorized by the snapshot.
+    test_tmp=tempfile.TemporaryDirectory()
+    qqlogin._events_path=lambda: Path(test_tmp.name)/"events.jsonl"
+    qqlogin._session_path=lambda: Path(test_tmp.name)/"login_session.json"
     qqlogin._LEDGER=QrLedger();qqlogin._FSM=LoginFSM(qr_ttl=90,core_grace_s=25)
     qqlogin._ACTION.update(recovering=False,starting=False,last_refresh_try=0,refresh_failures=0,last_error="",action="")
     calls=[]
@@ -89,6 +92,11 @@ def main():
         lines=[x for x in ep.read_text(encoding="utf-8").splitlines() if x]
     qqlogin._events_path=old_events
     check("login event trail appends instead of overwriting",len(lines)==2 and '\"stage\":\"a\"' in lines[0] and '\"stage\":\"b\"' in lines[1],str(lines))
+    old_cache=qqlogin._cache_qr;old_render=qqlogin._render_text
+    qqlogin._cache_qr=lambda:("old-cache-image","cache-key",120);qqlogin._render_text=lambda text:"rendered:"+text
+    gap=qqlogin._qr_pick_live({},True);new=qqlogin._qr_pick_live({"qrcodeurl":"fresh"},True)
+    qqlogin._cache_qr=old_cache;qqlogin._render_text=old_render
+    check("online refresh gap never falls back to old cache as a new QR",gap==("","","",0) and new[0]=="rendered:fresh",str((gap,new)))
     print(f"\n{passed} passed, {len(failed)} failed")
     return 1 if failed else 0
 

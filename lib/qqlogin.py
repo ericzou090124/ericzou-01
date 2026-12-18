@@ -245,19 +245,23 @@ def _persist_session(now: float) -> None:
         pass
 
 
-def _qr_pick_live(webui: dict | None) -> tuple[str, str, str, int]:
+def _qr_pick_live(webui: dict | None, webui_ok: bool = False) -> tuple[str, str, str, int]:
     """Return image/key/source/age_hint; age is finally owned by QrLedger."""
-    cache_img, _cache_key, cache_age = _cache_qr()
     text = str((webui or {}).get("qrcodeurl") or "")
     if text:
+        _cache_img, _cache_key, cache_age = _cache_qr()
         image = _render_text(text)
         if image:
             # The official cache normally contains the same QR. Its mtime is
             # the only reliable birth hint after a process restart; subsequent
             # content changes always start a fresh lease in QrLedger.
             return image, hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], "本机渲染", cache_age
-    if cache_img:
-        img, key, age = _cache_qr()
+    if webui_ok:
+        # WebUI 在线但在换码间隙暂未给出 URL：这是“等待新码”，不是 NapCat
+        # 官方缓存里另一张旧图。回落到缓存会制造假的 generation 跳变。
+        return "", "", "", 0
+    img, key, age = _cache_qr()
+    if img:
         return img, key, "NapCat 二维码", age
     return "", "", "", 0
 
@@ -305,9 +309,14 @@ def _collect_status(now: float | None = None, refresh_setup: bool = False) -> di
 
     image, key, source, age_hint = ("", "", "", 0)
     if not onebot_online and not account_conflict:
-        image, key, source, age_hint = _qr_pick_live(webui)
+        image, key, source, age_hint = _qr_pick_live(webui, webui_ok)
     with _SESSION_LOCK:
-        obs = _LEDGER.observe(key, now, age_hint)
+        if not key and webui_ok and _LEDGER.key:
+            # 换码请求期间保留上一代已过期的身份用于展示，不制造新 generation。
+            obs = {"key": _LEDGER.key, "age_s": max(0, int(now - _LEDGER.first_seen)),
+                   "generation": _LEDGER.generation, "changed": False}
+        else:
+            obs = _LEDGER.observe(key, now, age_hint)
         if obs.get("changed"):
             _ACTION["refresh_failures"] = 0; _ACTION["last_error"] = ""
             _persist_session(now)
@@ -316,7 +325,7 @@ def _collect_status(now: float | None = None, refresh_setup: bool = False) -> di
         sample = {"installed": setup.get("installed", True), "running": setup.get("running"),
                   "raw_phase": raw_phase, "qr_accepted": qr_accepted, "onebot_online": onebot_online,
                   "webui_is_login": webui_is_login, "account_conflict": account_conflict,
-                  "has_qr": bool(image and key), "qr_key": key, "qr_age_s": obs["age_s"],
+                  "has_qr": bool(image and obs["key"]), "qr_key": obs["key"], "qr_age_s": obs["age_s"],
                   "qr_generation": obs["generation"], "recovering": _ACTION["recovering"],
                   "starting": _ACTION["starting"]}
         snap = _FSM.observe(sample, now)
