@@ -38,7 +38,7 @@ class QQAIView extends ItemView {
     this.scopeSel.value = saved;
     this.scopeSel.onchange = () => { this.plugin.settings.scope = this.scopeSel.value; this.plugin.save(); };
     this.log = c.createDiv({ cls: 'rm-ai-log' });
-    this.addMsg('ai', '口语提问即可，如「罗尔中值定理有哪些资料」。AI 现在能检索全部目录，并读取所有已导入文件的完整正文；回答下方列出可点击源索引，可一键「读取全文」。查不到会如实说明，不编造。', []);
+    this.addMsg('ai', '口语提问即可，如「罗尔中值定理有哪些资料」。AI 检索全部目录，并读取已导入文件的抽取正文；PDF 阅读区保持原版嵌入，回答下方可点击源索引或读取全文。查不到会如实说明，不编造。', []);
     const bar = c.createDiv({ cls: 'rm-ai-bar' });
     this.input = bar.createEl('textarea', { cls: 'rm-ai-input', attr: { placeholder: '例如：给我找一套四六级真题', rows: '2' } });
     this.input.addEventListener('keydown', (e) => {
@@ -59,7 +59,7 @@ class QQAIView extends ItemView {
     try {
       const r = await requestUrl({ url: base + '/api/vault/status', method: 'GET' });
       const v = JSON.parse(r.text);
-      this.status.textContent = `本库已导入 ${v.downloaded}/${v.total} 份 · 笔记 ${v.notes} 篇 · 大纲 ${v.outlines} 页`
+      this.status.textContent = `本库已导入 ${v.downloaded}/${v.total} 份 · 独立笔记 ${v.notes} 篇 · 学科导航 ${v.outlines} 页`
         + (v.report_exists ? ` · 导入报告已就绪（🆕 ${v.recent} 份）` : '');
       const cur = this.plugin.settings.group;
       this.groupSel.empty();
@@ -209,22 +209,22 @@ class RMSettingTab extends PluginSettingTab {
         d.setValue(this.plugin.settings.scope || 'ask');
         d.onChange(async v => { this.plugin.settings.scope = v; await this.plugin.save(); });
       });
-    new Setting(containerEl).setName('AI 读取全文').setDesc('所有已导入文件的完整正文已写进笔记，并可通过 /api/vault/content 读取')
+    new Setting(containerEl).setName('AI 读取全文').setDesc('抽取正文独立保存供 AI 与检索；PDF 笔记原生嵌入，不会把乱码写进阅读区')
       .addButton(b => b.setButtonText('测试读取').onClick(async () => {
         try {
           const r = await requestUrl({ url: this.plugin.settings.serverUrl + '/api/vault/status', method: 'GET' });
           const v = JSON.parse(r.text);
-          new Notice(`AI 可读取 ${v.downloaded} 份已导入资料的完整正文；笔记 ${v.notes} 篇`, 8000);
+          new Notice(`AI 可读取 ${v.downloaded} 份已导入资料的抽取正文；独立笔记 ${v.notes} 篇`, 8000);
         } catch (e) { new Notice('服务未连接，请先运行 start.bat'); }
       }));
     new Setting(containerEl).setName('默认群聊范围').setDesc('留空表示全部群聊')
       .addText(t => t.setValue(this.plugin.settings.group).onChange(async v => { this.plugin.settings.group = v.trim(); await this.plugin.save(); }));
-    new Setting(containerEl).setName('Obsidian 库状态').setDesc('查看本库路径、已导入数量与大纲页数')
+    new Setting(containerEl).setName('Obsidian 库状态').setDesc('查看本库路径、已导入数量、独立笔记与学科导航页数')
       .addButton(b => b.setButtonText('查看').onClick(async () => {
         try {
           const r = await requestUrl({ url: this.plugin.settings.serverUrl + '/api/vault/status', method: 'GET' });
           const v = JSON.parse(r.text);
-          new Notice(`库：${v.path}\n已导入 ${v.downloaded}/${v.total} 份 · 笔记 ${v.notes} 篇 · 大纲 ${v.outlines} 页`, 10000);
+          new Notice(`库：${v.path}\n已导入 ${v.downloaded}/${v.total} 份 · 独立笔记 ${v.notes} 篇 · 学科导航 ${v.outlines} 页`, 10000);
         } catch (e) { new Notice('服务未连接，请先运行 start.bat'); }
       }));
     new Setting(containerEl).setName('启动时自动打开').addToggle(t => t.setValue(this.plugin.settings.autoOpen)

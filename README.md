@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v4.1.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v4.2.0-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -42,7 +42,7 @@
 - **本地模型或外部 API 都行**：默认指向本机推理服务（Bonsai2，自动 `disable_thinking`），也可切任意 OpenAI 兼容接口；模型挂了自动降级为纯本地检索，不编造答案。
 - **Obsidian 独立新库**：自动生成独立 Obsidian 库（带多级大纲 MOC 与 AI 侧边栏插件），**不碰你原有的任何笔记库**。
 
-实测数据：3 个 QQ 群、1642 条原始清单去重后 **1626 条 / 约 12.73 GB**，覆盖 29 个学科、13 种资源类型、59 个多归属主题标签。分类升级后**条目一条不少**（`catalog.verify_integrity()` 门禁）。v3.5.0 实测把 53 份真实文件完整导入 Obsidian 库，并可在线读取本 QQ 的 **28 个群**自由框选；**v3.6.0 在全新独立库实测 55 份真实文件 / 55 篇含全文笔记 / 294 页大纲 / 165 处 🆕**。**v4.1.0** 从旧目标库只复制真实非空的 15 份资产到新库 `QQ群资料知识库`，逐份 SHA256 一致并重建 15 篇独立笔记：9 篇 PDF 原生嵌入、2 篇 Word 清洗文本、1 篇幻灯片文本、3 篇旧格式明确附件卡；15 篇全部通过格式门禁，旧库原样保留。
+实测数据：3 个 QQ 群、1642 条原始清单去重后 **1626 条 / 约 12.73 GB**，覆盖 29 个学科、13 种资源类型、59 个多归属主题标签。分类升级后**条目一条不少**（`catalog.verify_integrity()` 门禁）。v3.5.0 实测把 53 份真实文件完整导入 Obsidian 库，并可在线读取本 QQ 的 **28 个群**自由框选。**v4.2.0** 在真实目标库累计验收 **75 份资产 / 75 篇独立笔记 / 0 缺失 / 15 页学科导航 / 32 个学科类型目录**：40 篇 PDF 原生嵌入、17 Word、2 Excel、1 PPT、6 纯文本代码、3 Markdown、6 旧格式附件卡；75/75 版式门禁通过。正式后台任务以本机通道 60/60 成功、0 失败并自动打开报告，旧库原样保留。
 
 ---
 
@@ -273,6 +273,7 @@ A：不会。v4.1.0 起默认目标名为 `~/Desktop/QQ群资料知识库`（自
 
 ## 版本历史（摘要）
 
+- **v4.2.0**：全量网页真实性审计与真实闭环压测。设置外部 API 回填与当前输入测试连接、库内检索真正打开 Obsidian 独立笔记、AI 源索引直接开笔记、普通预览样式隔离、顶栏来源离线与侧栏一致、老用户新手引导收敛、最近导入真实计数、手机窄屏不裁切、群文件接口超时提供受控恢复入口、失效 QQ UUID 记住不可用。34 个可见按钮静态核对、27 项真实 DOM 动作通过；真实本机导入 60/60，完成库 75 篇笔记全量门禁。详见 [QUALITY_AUDIT.md](docs/QUALITY_AUDIT.md)。
 - **v4.1.0**：修复 Obsidian 阅读格式与导航。每份资料在 资料库/学科/类型 下成为独立 Markdown，直接点开；PDF/图片原生嵌入，DOCX/PPTX/XLSX 生成干净结构，旧格式明确附件入口；YAML/文件名安全转义，清除点引导线、dot-only 行、控制字符、内部 XML 标记与 HTML 注释占位符。用 7 类脱敏示范学习版本化版式画像并逐篇校验。真实新库迁移 15 份资产 SHA256 一致、15 篇笔记零门禁问题，旧库保留。QQ real fileUUID not found 会记住不可用并在新 file_id 到来时恢复，不再误报可下载。版式 5/5、导入 9/9、烟雾 ALL PASS、端到端 88/88。
 - **v4.0.0**：Obsidian 导入全流程重构。宽版导入中心展示全部已抓取资料与实时 QQ 状态，默认零选择，可按名称/群聊/学科/类型/状态筛选并跨页多选，也可追加选择当前筛选；只读计划逐项核对本机副本、QQ 在线、目标库资产/笔记/正文健康度，明确列出计划、跳过和阻止原因。确认后启动逐项后台任务，显示实际通道、回退、进度与失败原因，支持边界取消、失败项重试、持久历史与自动打开报告。删除前 30 条与离线自动取满；资产缺失不再谎报已入库，可重新导入或用库内原文件修复。隔离后端 8/8、回归 86/86、真实无头浏览器渲染与交互自检通过。
 - **v3.9.4**：修复 OneBot“端口已开却永久离线”的根因：多账号配置不再在进程启动时固定第一份令牌；每次请求先试成功过的令牌，遇到 401/403 立即尝试其他账号令牌并缓存。切换账号后自动重配。在线刷新改为只增量并入，不裁剪另一账号曾见到的历史条目。

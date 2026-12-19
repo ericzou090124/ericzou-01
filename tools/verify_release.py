@@ -49,7 +49,7 @@ ASSETS = (INSTALLER, ZIP, SUMS)
 
 KEY_FILES = (
     "server.py", "config.json", "README.md", "LICENSE", "start.bat", "install.bat",
-    "docs/INSTALL.md", "docs/FEATURES.md", "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md",
+    "docs/INSTALL.md", "docs/FEATURES.md", "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md", "docs/QUALITY_AUDIT.md",
     "web/index.html", "web/app.js", "web/import-center.js",
     "web/login.html", "web/setup.html",
     "lib/index.py", "lib/ai.py", "lib/napcat_setup.py", "lib/classify.py",
@@ -57,7 +57,7 @@ KEY_FILES = (
     "lib/catalog.py", "lib/vault.py", "lib/vault_import.py", "lib/document_view.py", "lib/vocab.py", "lib/localimport.py", "lib/download.py",
     "lib/qq.py", "lib/qqlogin.py", "lib/napcat_launch.py",
     "tools/smoke_test.py", "tools/test_v3.py", "tools/test_vault_import.py", "tools/test_vault_format.py",
-    "tools/train_vault_style.py", "models/vault_style_v1.json", "training/vault_style/v1/exemplars.json",
+    "tools/train_vault_style.py", "tools/test_web_contracts.py", "models/vault_style_v1.json", "training/vault_style/v1/exemplars.json",
     "tools/setup_napcat.bat",
 )
 API_PATHS = ("/api/health", "/api/state", "/api/tree?dim=subject&node=%5B%5D",

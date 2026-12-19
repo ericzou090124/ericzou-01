@@ -36,9 +36,9 @@ SUMS_NAME = "SHA256SUMS.txt"
 REQUIRED_IN_ZIP = (
     "server.py", "config.json", "README.md", "LICENSE", "start.bat", "install.bat",
     "docs/INSTALL.md", "docs/FEATURES.md", "docs/CHANGELOG.md", "docs/DEVLOG.md",
-    "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md",
+    "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md", "docs/QUALITY_AUDIT.md",
     "tools/smoke_test.py", "tools/verify_release.py", "tools/test_v3.py", "tools/test_vault_import.py",
-    "tools/test_vault_format.py", "tools/train_vault_style.py",
+    "tools/test_vault_format.py", "tools/train_vault_style.py", "tools/test_web_contracts.py",
     "tools/setup_napcat.py", "tools/setup_napcat.bat", "tools/reclassify.py",
     "web/index.html", "web/app.js", "web/import-center.js", "web/login.html", "web/setup.html",
     "lib/index.py", "lib/napcat_setup.py", "lib/classify.py", "lib/document_classifier.py",
@@ -109,12 +109,14 @@ START_HERE = """资源管理 · 从这里开始（START HERE）
 
 VERSION_TXT = """Resource Manager {version}
 
-本版重点：Obsidian 独立笔记、原生格式与可扩展分类目录。每份资料在左侧
+本版重点：网页真实性审计、设置回填/当前输入测试、真实 Obsidian 跳转、状态一致性、手机适配与真实导入压测。
+导入中心、独立笔记、原生格式与可扩展分类目录保持：每份资料在左侧
 资料库/学科/类型 下是可直接打开的独立 Markdown；PDF/图片原生嵌入，DOCX/PPTX/XLSX
 清洗为章节/页/工作表，代码使用安全代码块，旧格式给明确附件入口。YAML 与文件名安全转义，
 清除点引导线、dot-only 行、控制字符、内部 XML 路径与 HTML 注释占位符。
 七类脱敏示范学习成版本化版式画像并逐篇校验；每学科一页精简导航，旧库只读保留。
 QQ real fileUUID not found 会记住不可用，新 file_id 到来才恢复。
+真实后台任务在本机通道 60/60 成功，目标库累计 75 资产/75 独立笔记通过版式门禁。
 
 本压缩包包含仓库全部内容：
   - 程序：server.py / lib/ / web/ / obsidian_plugin/
@@ -122,7 +124,7 @@ QQ real fileUUID not found 会记住不可用，新 file_id 到来才恢复。
   - 启动：start.bat / install.bat / install.sh / 一键登录.bat
   - 安装器：resource-manager-installer.bat（自解压，直接双击）
   - 文档：README.md / docs/（INSTALL.md 为零基础完整教程）/ CHANGELOG / DEVLOG
-  - 工具：tools/（自测、基准、全版本审计、Release 同步、发布包构建）
+  - 工具：tools/（网页契约、版式、导入、自测、Release 同步、发布包构建）
 
 不包含：.git/、state/（你的本地资料与密钥）、__pycache__/、dist/
 这些目录永远不会被打包，你的数据不会被分发。

@@ -172,3 +172,12 @@ h2{font-size:22px;line-height:1.25;margin:4px 0 4px;letter-spacing:-.025em;font-
 .dialog.import-center .ic-check-line input{appearance:none;flex:none;width:14px!important;height:14px!important;margin:1px 0 0;padding:0;border:1px solid rgba(169,197,219,.35)!important;border-radius:4px!important;background:rgba(5,15,28,.3)!important}
 .dialog.import-center .ic-check-line input:checked{background:var(--ic-ok)!important;border-color:var(--ic-ok)!important}
 @media(max-width:980px){.dialog.import-center .ic-tools select{max-width:none}}
+@media(max-width:760px){
+  .top-actions{min-width:0}.status-btn{max-width:112px;overflow:hidden}.status-btn span:last-child{overflow:hidden;text-overflow:ellipsis}
+  .vault-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;width:100%}
+  .vault-actions .hero-btn{flex:none;min-width:0;width:100%}
+  .vault-actions>.glass-btn{min-width:0;width:100%;white-space:normal;padding-left:8px;padding-right:8px}
+  .vault-actions details.menu{grid-column:1/-1;display:block;width:100%}
+  .vault-actions details.menu summary{width:100%}
+  .vs-path,.vs-note{overflow-wrap:anywhere}
+}

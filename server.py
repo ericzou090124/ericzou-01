@@ -35,7 +35,12 @@ def setup_status() -> dict:
     """给新手配置向导的快照：是否已配置完、当前群、NapCat 控制台地址。"""
     cfg = (config.CFG.get("sources", {}).get("qq", {}) or {}).get("groups", {}) or {}
     demo = set(cfg.keys()) <= {"pxb6", "nzf4", "xfq12"}
-    return {"ok": True, "done": config.setup_done(), "demo": demo,
+    configured = any(str(v.get("qq_group", "")).strip().isdigit() for v in cfg.values() if isinstance(v, dict))
+    # 已有真实目录/非演示群配置的老用户不再反复看到“第一次用”的新手横幅；
+    # 发行包初始只有演示群且没有 state/catalog.json，仍保留引导。
+    has_catalog = (config.STATE / "catalog.json").is_file()
+    done = config.setup_done() or (configured and (not demo or has_catalog))
+    return {"ok": True, "done": done, "demo": demo,
             "groups": [{"key": k, **v} for k, v in cfg.items()],
             "napcat": napcat_setup.status()}
 
@@ -448,7 +453,23 @@ class Handler(BaseHTTPRequestHandler):
                 config.save_settings(patch)
                 return self._send({"ok": True, "settings": config.public_settings()})
             if p == "/api/settings/test":
-                return self._send(llm.test())
+                # 用弹窗当前输入做测试，而不是只测上次保存的旧值；不保存任何修改。
+                cand = dict(config.settings())
+                for k in ("provider", "base_url", "model", "timeout"):
+                    if k in body:
+                        cand[k] = body[k]
+                if body.get("api_key"):
+                    cand["api_key"] = str(body["api_key"])
+                if any(k in body for k in ("local_base_url", "local_model", "disable_thinking")):
+                    loc = dict(cand.get("local") or {})
+                    if "local_base_url" in body:
+                        loc["base_url"] = body["local_base_url"]
+                    if "local_model" in body:
+                        loc["model"] = body["local_model"]
+                    if "disable_thinking" in body:
+                        loc["disable_thinking"] = bool(body["disable_thinking"])
+                    cand["local"] = loc
+                return self._send(llm.test(cand))
             if p == "/api/reindex":
                 cat = ensure()
                 return self._send({"ok": True, "docs": index.rebuild(cat),

@@ -56,6 +56,13 @@ def _model(s: dict) -> str:
     return s.get("model") or ""
 
 
+def _api_key(s: dict) -> str:
+    """允许设置页用尚未保存的 Key 做连接测试；普通调用仍读取本机密钥文件。"""
+    if s.get("provider") != "local" and s.get("api_key"):
+        return str(s["api_key"])
+    return config.api_key(s)
+
+
 def chat(system: str, user: str, s: dict | None = None) -> tuple[str | None, str]:
     s = s or config.settings()
     base, model = _base(s), _model(s)
@@ -69,7 +76,7 @@ def chat(system: str, user: str, s: dict | None = None) -> tuple[str | None, str
     }
     if s.get("provider") == "local" and (s.get("local") or {}).get("disable_thinking", True):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
-    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + (config.api_key(s) or "local")}
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + (_api_key(s) or "local")}
     req = urllib.request.Request(base + "/chat/completions",
                                   data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                                   headers=headers)
@@ -92,7 +99,7 @@ def test(s: dict | None = None) -> dict:
     if not base:
         return {"ok": False, "message": "未填写 base_url"}
     req = urllib.request.Request(base + "/models",
-                                  headers={"Authorization": "Bearer " + (config.api_key(s) or "local")})
+                                  headers={"Authorization": "Bearer " + (_api_key(s) or "local")})
     try:
         with _call(req, timeout=6) as r:
             data = json.loads(r.read().decode("utf-8"))

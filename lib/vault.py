@@ -586,7 +586,8 @@ def status(cat: dict | None = None) -> dict:
                    "00-资源总览.md", "00-多级大纲.md", REPORT],
         "report": REPORT, "report_exists": (root / REPORT).is_file(),
         "obsidian_registered": registered,
-        "recent": len(recent_ids()),
+        # 只统计当前目标库里真实存在的最近导入；旧库/已缺失 id 不能继续冒充“最近导入 60 份”。
+        "recent": len(recent_ids() & {x["id"] for x in dl}),
         "obsidian_auto_open": bool((config.CFG.get("obsidian") or {}).get("open_after_import", True)),
         "layout_version": 2, "library": LIBRARY, "navigation": NAV, "attachments": ATTACH,
         "structure": "资料库/学科/类型/独立笔记.md · _附件/学科/类型/原文件 · 00-导航/每个学科一页",

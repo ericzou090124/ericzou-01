@@ -33,19 +33,23 @@ async function loadState() {
   state.counts = d.counts; state.source = d.source;
   window.__cap = d.download_cap || 30;
   const on = d.source.mode === 'live';
+  const onebotReady = !!login?.onebot_online;
+  const sourceReady = on && !!d.source.qq_online;
   const conflict = !!login?.account_conflict;
   const startingInterface = !!(login?.is_login && !login?.onebot_online && !conflict);
   const loginBtn = $('#btn-login');
-  loginBtn.className = (on || login?.onebot_online) ? 'btn status-btn' : 'btn status-btn warn';
-  loginBtn.lastElementChild.textContent = conflict ? '账号冲突' : (startingInterface ? '接口启动中' : ((on || login?.onebot_online) ? 'QQ 在线' : 'QQ 登录'));
-  loginBtn.title = conflict ? '电脑 QQ 已登录同一账号，NapCat 无法重复登录；点击查看处理' : (startingInterface ? 'QQ 正在启动群文件接口，无需重新扫码' : ((on || login?.onebot_online) ? 'QQ 已在线，可打开登录页查看状态' : 'QQ 未连接，打开登录页'));
+  loginBtn.className = sourceReady ? 'btn status-btn' : 'btn status-btn warn';
+  loginBtn.lastElementChild.textContent = conflict ? '账号冲突' : (startingInterface ? '接口启动中' : (sourceReady ? 'QQ 在线' : (onebotReady ? '来源离线' : 'QQ 登录')));
+  loginBtn.title = conflict ? '电脑 QQ 已登录同一账号，NapCat 无法重复登录；点击查看处理' : (startingInterface ? 'QQ 正在启动群文件接口，无需重新扫码' : (sourceReady ? 'QQ 已在线，群文件来源实时可用；点击查看登录状态' : (onebotReady ? 'OneBot 已在线，但群文件目录接口当前不可用，正在使用离线快照；点击查看恢复入口' : 'QQ 未连接，打开登录页')));
   let offlineNote = '';
   if (conflict) {
     offlineNote = `<div class="offline-box"><b>账号冲突</b>：电脑 QQ 已登录这个账号，NapCat 不能重复登录。<a href="/login" target="_blank">去换号或恢复登录</a></div>`;
   } else if (startingInterface) {
     offlineNote = `<div class="offline-box"><b>正在启动群文件接口</b>：QQ 已登录，请稍候，无需再次扫码。<a href="/login" target="_blank">查看进度</a></div>`;
   } else if (!on && (d.source.errors || []).length) {
-    offlineNote = `<div class="offline-box"><b>QQ 暂未连接</b>，当前展示离线快照。${login?.napcat_running ? '' : '<br><button class="ask-inline" id="sb-napcat">启动 NapCat</button>'}</div>`;
+    offlineNote = onebotReady && login?.napcat_running
+      ? `<div class="offline-box"><b>群文件目录接口暂不可用</b>：登录与 OneBot 已在线，但 QQ 读取群目录超时或被拒绝；当前锁定为离线快照，本机副本仍可在导入中心使用。<br><button class="ask-inline" id="sb-repair">重启并修复群文件接口</button> <a href="/login" target="_blank">查看登录诊断</a></div>`
+      : `<div class="offline-box"><b>QQ 暂未连接</b>，当前展示离线快照。${login?.napcat_running ? '' : '<br><button class="ask-inline" id="sb-napcat">启动 NapCat</button>'}</div>`;
   }
   $('#stats').innerHTML = `
     <div class="source-head"><strong>QQ 群文件</strong><span class="badge ${on ? '' : 'warn'}">${conflict ? '账号冲突' : (startingInterface ? '接口启动中' : (on ? '在线' : (d.source.mode === 'snapshot' ? '离线快照' : '未连接')))}</span></div>
@@ -74,6 +78,24 @@ async function loadState() {
     } catch (e) { toast('启动请求失败：' + e.message, 7000); return; }
     toast(r.ok ? (r.msg || '已启动 NapCat，稍后点「刷新来源」') : ('启动失败：' + (r.error || '')), 7000);
     if (r.ok) setTimeout(() => $('#btn-refresh').click(), 9000);
+  };
+  const br = $('#sb-repair');
+  if (br) br.onclick = async () => {
+    br.disabled = true; br.textContent = '正在重启群文件接口…';
+    toast('正在受控重启 NapCat 并快速恢复当前账号，不会删除账号资料；请稍候…', 9000);
+    try {
+      const r = await api('/api/napcat/restart', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({uin: login?.quick_uin || ''})});
+      if (!r.ok) throw new Error(r.error || '群文件接口仍未就绪');
+      br.textContent = '正在重新读取群目录…';
+      const rr = await api('/api/refresh', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      toast(rr.mode === 'live' ? '群文件接口已恢复在线，目录已同步' : ('NapCat 已重启，但群目录仍不可用：' + ((rr.errors || [])[0] || '请稍后重试')),
+        rr.mode === 'live' ? 7000 : 12000);
+      await loadState(); await reload(); await loadVault();
+    } catch (e) {
+      toast('修复群文件接口失败：' + e.message, 12000);
+      if (br.isConnected) { br.disabled = false; br.textContent = '重启并修复群文件接口'; }
+    }
   };
 }
 
@@ -195,12 +217,15 @@ async function showPreview(id) {
     ${x.note_abs ? `<div class="muted" style="margin-top:8px;word-break:break-all">笔记：${esc(x.note_abs)}</div>` : ''}
     <div class="row gap" style="margin-top:14px">
       <button class="btn small primary" id="pv-download" ${x.downloaded ? 'disabled' : ''}>${x.downloaded ? '已下载' : '下载此文件'}</button>
+      ${x.downloaded && x.note ? '<button class="btn small" id="pv-open-note">在 Obsidian 打开笔记</button>' : ''}
       <button class="btn small" id="pv-copy">复制路径</button>
     </div>`;
+  $('#dialog').className = 'dialog';
   $('#modal').classList.remove('hidden');
   $('#pv-close').onclick = closeModal;
   const b = $('#pv-download');
   if (b) b.onclick = () => confirmDownload([x.id], 'selection', '', x.name);
+  if ($('#pv-open-note')) $('#pv-open-note').onclick = () => openInObsidian(x.note);
   $('#pv-copy').onclick = () => { navigator.clipboard.writeText(x.asset_abs || x.path); toast('已复制路径'); };
 }
 
@@ -248,7 +273,10 @@ function addMsg(role, text, sources) {
     sources.map(s => `<div class="srcitem" data-id="${esc(s.id)}">↳ ${esc(s.name)} · ${s.downloaded ? '已下载' : '仅元数据'}</div>`).join('') + '</div>' : '');
   $('#chat').appendChild(el);
   $('#chat').scrollTop = $('#chat').scrollHeight;
-  el.querySelectorAll('.srcitem').forEach(n => n.onclick = () => showPreview(n.dataset.id));
+  el.querySelectorAll('.srcitem').forEach(n => n.onclick = () => {
+    const s = (sources || []).find(q => String(q.id) === String(n.dataset.id));
+    if (s && s.downloaded && s.note) openInObsidian(s.note); else showPreview(n.dataset.id);
+  });
 }
 
 async function ask(q) {
@@ -275,26 +303,33 @@ function settingsModal() {
       </select>
       <label>本地模型接口 base_url</label><input id="st-local-url" value="${esc(s.base_url)}">
       <label>本地模型名称</label><input id="st-local-model" value="${esc(s.model)}">
-      <label>外部 API base_url（provider 选外部时生效）</label><input id="st-url" placeholder="https://api.example.com/v1">
-      <label>外部 API 模型名</label><input id="st-model" placeholder="gpt-4o-mini">
+      <label>外部 API base_url（provider 选外部时生效）</label><input id="st-url" value="${esc(s.external_base_url || '')}" placeholder="https://api.example.com/v1">
+      <label>外部 API 模型名</label><input id="st-model" value="${esc(s.external_model || '')}" placeholder="gpt-4o-mini">
       <label>外部 API Key（只存本机 state/secrets.json，不进仓库）</label><input id="st-key" type="password" placeholder="${s.has_api_key ? '已保存，留空表示不修改' : 'sk-...'}">
       <label><input type="checkbox" id="st-think" ${s.disable_thinking ? 'checked' : ''}> 关闭本地模型思考模式（强烈建议，否则单问可达数百秒）</label>
       <div class="actions"><button class="btn" id="st-test">测试连接</button><button class="btn" id="mc">取消</button><button class="btn primary" id="st-save">保存</button></div>
       <div class="muted" id="st-msg" style="margin-top:8px"></div>`);
     $('#mc').onclick = closeModal;
-    $('#st-test').onclick = async () => {
-      $('#st-msg').textContent = '测试中…';
-      const r = await api('/api/settings/test', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
-      $('#st-msg').textContent = (r.ok ? '接口可达 · ' : '') + r.message;
-    };
-    $('#st-save').onclick = async () => {
+    const formSettings = () => {
       const body = { provider: $('#st-provider').value,
         local_base_url: $('#st-local-url').value, local_model: $('#st-local-model').value,
         base_url: $('#st-url').value, model: $('#st-model').value,
         disable_thinking: $('#st-think').checked };
       if ($('#st-key').value) body.api_key = $('#st-key').value;
-      await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-      closeModal(); toast('设置已保存（密钥仅存本机）');
+      return body;
+    };
+    $('#st-test').onclick = async () => {
+      $('#st-msg').textContent = '测试中…';
+      try {
+        const r = await api('/api/settings/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(formSettings())});
+        $('#st-msg').textContent = (r.ok ? '接口可达 · ' : '') + r.message;
+      } catch (e) { $('#st-msg').textContent = '测试失败：' + e.message; }
+    };
+    $('#st-save').onclick = async () => {
+      try {
+        await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(formSettings())});
+        closeModal(); toast('设置已保存（密钥仅存本机）');
+      } catch (e) { $('#st-msg').textContent = '保存失败：' + e.message; }
     };
   });
 }
@@ -421,7 +456,7 @@ async function loadVault() {
     const reportHint = v.report_exists ? `<span class="dot">•</span>最近导入 <b>${v.recent}</b> 份` : '';
     const missingHint = v.missing_assets ? `<span class="dot">•</span><span style="color:var(--warn)"><b>${v.missing_assets}</b> 条目录标记缺资产</span>` : '';
     $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total}<span class="dot">•</span>待导入 <b>${v.pending}</b>${missingHint}${localHint}${reportHint}`;
-    $('#vault-note').textContent = 'v4.1：每份资料在左侧「资料库 → 学科 → 类型」独立成篇；PDF/图片原生嵌入，Office 清洗排版，旧格式明确附件入口。点「导入到 Obsidian」进入全量自由选择的导入中心。';
+    $('#vault-note').textContent = 'v4.2：每份资料在左侧「资料库 → 学科 → 类型」独立成篇；PDF/图片原生嵌入，Office 清洗排版，旧格式明确附件入口。点「导入到 Obsidian」进入全量自由选择的导入中心。';
   } catch (e) { $('#vault-stat').textContent = '库状态读取失败：' + e.message; }
 }
 
@@ -516,18 +551,20 @@ function vaultSearchModal() {
     try {
       const r = await api(`/api/vault/search?q=${encodeURIComponent(q)}&scope=${scope}&limit=20`);
       $('#vq-sum').textContent = r.answer || '';
+      const itemById = {};
+      r.items.forEach(x => { itemById[x.id] = x; });
       $('#vq-list').innerHTML = r.found ? r.items.map(x =>
         `<div class="srcitem vq-item" data-id="${esc(x.id)}" style="display:block;padding:6px 0;border-bottom:1px solid var(--line)">
            <b>${esc(x.name)}</b> <span class="badge ${x.has_body ? '' : 'warn'}" style="font-size:10px">${x.has_body ? '含正文 ' + x.body_chars + ' 字' : '仅元数据'}</span>
            <div class="muted">${esc(x.chain)} · ${esc(x.subject)} / ${esc(x.kind)}</div>
            ${x.excerpt ? `<div class="muted">${esc(x.excerpt.slice(0,140))}…</div>` : ''}
            <div class="row gap" style="margin-top:4px">
-             ${x.wikilink ? `<button class="btn small vq-note">打开预览笔记</button>` : ''}
+             ${x.wikilink ? `<button class="btn small vq-note">打开 Obsidian 笔记</button>` : ''}
              ${x.has_body ? `<button class="btn small primary vq-full">读取全文</button>` : ''}
            </div></div>`).join('')
         : `<div class="muted" style="padding:8px">${esc(r.answer || '没有命中')}</div>`;
       $('#vq-list').querySelectorAll('.vq-note').forEach(b => b.onclick = (e) => {
-        e.stopPropagation(); showPreview(b.closest('.vq-item').dataset.id);
+        e.stopPropagation(); const x = itemById[b.closest('.vq-item').dataset.id]; if (x && x.note) openInObsidian(x.note);
       });
       $('#vq-list').querySelectorAll('.vq-full').forEach(b => b.onclick = async (e) => {
         e.stopPropagation();
@@ -538,7 +575,9 @@ function vaultSearchModal() {
           $('#vq-body').textContent = (c.name ? `【${c.name}】\n` : '') + (c.body || c.note_text || '（无正文）');
         } catch (err) { $('#vq-body').textContent = '读取失败：' + err.message; }
       });
-      $('#vq-list').querySelectorAll('.vq-item').forEach(n => n.onclick = () => showPreview(n.dataset.id));
+      $('#vq-list').querySelectorAll('.vq-item').forEach(n => n.onclick = () => {
+        const x = itemById[n.dataset.id]; if (x && x.downloaded && x.note) openInObsidian(x.note); else showPreview(n.dataset.id);
+      });
     } catch (e) { $('#vq-list').textContent = '检索失败：' + e.message; }
   };
   $('#vq-go').onclick = go;

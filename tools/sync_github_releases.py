@@ -44,7 +44,7 @@ DESCRIPTION = (
     "QQ 群文件 → 独立 Obsidian 知识库：当前 QQ 全部群聊自由框选、单值自动分类、"
     "语料自适应 AI 泛化检索、一键恢复登录 / 换 QQ 扫码、全量清单自由多选的 Obsidian 导入中心、"
     "只读计划、逐项后台进度/取消/失败重试；每份资料独立成篇、按学科/类型直接浏览，"
-    "PDF 原生嵌入、Office 清洗排版、7类示范学习与版式门禁。"
+    "PDF 原生嵌入、Office 清洗排版、7类示范学习与版式门禁；设置/检索/Obsidian跳转/状态与手机端全量真实性审计。"
     "Python 标准库实现，零第三方硬依赖，数据全在本机。"
 )
 TOPICS = [
@@ -79,6 +79,7 @@ FOOTER = """
 - [分类与检索实现细节（历史资料，微信能力已移除）]({web}/blob/main/docs/FEATURES.md) · [架构说明]({web}/blob/main/docs/ARCHITECTURE.md)
 - [Obsidian 导入中心设计与验证]({web}/blob/main/docs/IMPORT_CENTER.md)
 - [独立笔记、原生格式与分类目录方案]({web}/blob/main/docs/VAULT_FORMAT_PLAN.md)
+- [全量闭环与网页真实性审计]({web}/blob/main/docs/QUALITY_AUDIT.md)
 - [全版本可用性审计报告]({web}/blob/main/docs/VERSION_AUDIT.md)
 - [更新日志]({web}/blob/main/docs/CHANGELOG.md) · [开发者日志]({web}/blob/main/docs/DEVLOG.md)
 - [存档说明与验收清单]({web}/blob/main/docs/RELEASE.md)
