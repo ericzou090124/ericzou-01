@@ -44,6 +44,10 @@ v3.9.0 起，登录不再由前端看到某个字段就立即调用恢复。`lib
 
 ## 受控恢复
 
+### 服务端保护旧页面与并发请求
+
+前端停止自动恢复还不够：用户可能一直开着旧版本页面，其内存中的旧代码仍会直接 POST `/api/qqlogin/recover`。因此 `recover()` 自身在 `scanned / confirming / logging_in` 或 `onebot_starting` 宽限期内直接返回 `transient=true`，不调用任何重启。手动与自动恢复共享 `recovering` 互斥锁；前一恢复未结束时新请求返回 `busy=true`。这使旧页面、多个标签页和控制器无法并发重启同一个正常登录过程。
+
 ### 账号被电脑 QQ 占用
 
 冲突只看 QQ 核心的明确错误，例如“当前账号已登录，无法重复登录”。NapCat 在该错误下仍可能附带一张 `qrcodeurl`，因此不能再用“没有二维码”作为冲突的必要条件；否则页面会持续展示无法成功的二维码并自动轮换。现在冲突直接进入 `attention/account_conflict`，隐藏并冻结二维码，控制器不换码；`/api/qqlogin/refresh` 也返回 `conflict=true` 拒绝继续。状态同时返回从错误中提取的 `conflict_uin`，供“退出电脑 QQ 后恢复此账号”精确使用；另一个明确动作是换 QQ 扫码。主页读取同一状态并显示账号冲突。

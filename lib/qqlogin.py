@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -434,7 +435,8 @@ def controller_tick(now: float | None = None, status_func=None, refresh_func=Non
             _FSM.refresh_failed = True; _FSM.reason = "refresh_failed"
             _ACTION["last_error"] = "连续两次未能取得新二维码。请点「重新开始扫码」，或改用免扫码登录。"
     elif (stage == "onebot_starting" and reason == "interface_stuck"
-          and not snap.get("auto_recovery_used") and not _FSM.auto_recovery_used):
+          and not snap.get("auto_recovery_used") and not _FSM.auto_recovery_used
+          and not _ACTION.get("recovering")):
         with _SESSION_LOCK:
             _FSM.note_recovery(now)
         _ACTION.update(recovering=True, action="recover_interface", last_action_ts=now)
@@ -640,7 +642,25 @@ def switch_account(uin: str = "") -> dict:
 def recover(uin: str = "", auto: bool = False) -> dict:
     """Controlled one-shot interface recovery; never called during active QR login."""
     now = time.time(); _init_session(); uin = str(uin or "").strip()
+    if not auto:
+        if _ACTION.get("recovering"):
+            return {"ok": False, "busy": True, "onebot_online": False,
+                    "error": "已有一次恢复正在进行，请等待结果；不会重复重启。"}
+        if _FSM.stage in {"scanned", "confirming", "logging_in"}:
+            return {"ok": False, "transient": True, "protected": True, "onebot_online": False,
+                    "error": "扫码确认和 QQ 登录仍在进行，此时不能重启；请保持页面打开。"}
+        if _FSM.stage == "onebot_starting":
+            elapsed = max(0.0, now - _FSM.stage_since)
+            if elapsed < _CORE_GRACE_S:
+                left = max(1, int(math.ceil(_CORE_GRACE_S - elapsed)))
+                return {"ok": False, "transient": True, "onebot_online": False,
+                        "retry_after_s": left,
+                        "error": f"QQ 已登录，群文件接口仍在正常启动（剩余宽限约 {left} 秒）；无需重启，也不会更换二维码。"}
+            _FSM.note_recovery(now)
+        # 手动恢复跨过宽限期后也占用同一把“进行中”锁，避免与后台控制器并发。
+        _ACTION["recovering"] = True
     if qq.online():
+        if not auto: _ACTION["recovering"] = False
         return {"ok": True, "already": True, "onebot_online": True, "steps": ["群文件接口已经在线"]}
     steps = []
     # 刚扫码成功的账号与旧缓存可能同时存在；恢复前重新问一次，优先使用
@@ -663,7 +683,7 @@ def recover(uin: str = "", auto: bool = False) -> dict:
     # or by an explicit user click. Do exactly one clean restart with the
     # freshest saved account. Avoid WebUI RestartNapCat (inherits old -q) and
     # avoid SetQuickLogin racing a still-starting interface.
-    steps.append("已刷新本机登录凭证列表，准备进行一次受控重启")
+    steps.append(f"已刷新本机登录凭证列表，准备使用账号尾号 {uin[-4:] if uin else '未知'} 进行一次受控重启")
     restarted = killed = 0
     if not qq.online():
         rr = napcat_launch.restart(uin=uin if uin.isdigit() else "", timeout=35,
@@ -684,6 +704,7 @@ def recover(uin: str = "", auto: bool = False) -> dict:
         _ACTION["last_error"] = result["error"]
         if _FSM is not None:
             _FSM.stage = "attention"; _FSM.reason = "interface_failed"; _FSM.stage_since = time.time()
+    if not auto: _ACTION["recovering"] = False
     return result
 
 

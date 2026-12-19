@@ -3,6 +3,7 @@
 from __future__ import annotations
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent.parent;sys.path.insert(0,str(ROOT))
@@ -103,6 +104,13 @@ def main():
     check("account conflict wins even when raw QR is present",cs.stage=="attention" and cs.reason=="account_conflict" and not cs.qr_visible and not cs.refresh_allowed,str(cs))
     qqlogin._FSM=cf;qqlogin._LEDGER=QrLedger();blocked_conflict=qqlogin.refresh_qrcode()
     check("conflict blocks refresh loop",blocked_conflict.get("conflict") is True and blocked_conflict.get("ok") is False,str(blocked_conflict))
+    transient_f=LoginFSM(core_grace_s=28);now0=time.time()
+    transient_f.observe(sample(raw_phase="ready",webui_is_login=True,qr_age_s=3),now0-5)
+    qqlogin._FSM=transient_f;qqlogin._ACTION["recovering"]=False
+    early=qqlogin.recover("",auto=False)
+    check("stale frontend cannot restart during OneBot grace",early.get("transient") is True and early.get("ok") is False and 1<=early.get("retry_after_s",0)<=23,str(early))
+    qqlogin._ACTION["recovering"]=True;busy=qqlogin.recover("",auto=False);qqlogin._ACTION["recovering"]=False
+    check("concurrent recovery is refused",busy.get("busy") is True and busy.get("ok") is False,str(busy))
     print(f"\n{passed} passed, {len(failed)} failed")
     return 1 if failed else 0
 
