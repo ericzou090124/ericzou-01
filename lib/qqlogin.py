@@ -51,6 +51,7 @@ _ACTION = {"recovering": False, "starting": False, "last_refresh_try": 0.0,
            "controller_thread": None}
 _SETUP_CACHE = {"data": None, "ts": 0.0}
 _ALREADY_LOGGED_IN = re.compile(r"已登录|无法重复登录|already\s*logged|重复登录", re.I)
+_ACCOUNT_IN_ERROR = re.compile(r"账号\s*[\(（]?\s*(\d{5,11})", re.I)
 
 _PHASE_TEXT = {
     "waiting_qrcode": "等待手机 QQ 扫码",
@@ -305,7 +306,11 @@ def _collect_status(now: float | None = None, refresh_setup: bool = False) -> di
         _LOGIN.update(ok=False, ts=time.time())
     raw_phase = str((webui or {}).get("loginPhase") or "")
     qr_accepted = bool((webui or {}).get("qrLoginAccepted"))
-    account_conflict = already_logged_in and not str((webui or {}).get("qrcodeurl") or "")
+    # NapCat 在“电脑 QQ 已占用该账号”时仍可能继续返回一张 qrcodeurl。
+    # 是否冲突只看 QQ 核心的明确报错，绝不能再要求“同时没有二维码”。
+    account_conflict = bool(already_logged_in and not onebot_online)
+    conflict_match = _ACCOUNT_IN_ERROR.search(login_error)
+    conflict_uin = conflict_match.group(1) if conflict_match else ""
 
     image, key, source, age_hint = ("", "", "", 0)
     if not onebot_online and not account_conflict:
@@ -395,6 +400,7 @@ def _collect_status(now: float | None = None, refresh_setup: bool = False) -> di
         "qr_offline_discarded": False, "qr_login_accepted": qr_accepted, "login_error": login_error,
         "already_logged_in": already_logged_in, "account_conflict": account_conflict,
         "need_recover": need_recover, "can_recover": can_recover, "quick_uin": quick_uin,
+        "conflict_uin": conflict_uin,
         "recover_hint": "", "accounts": accounts, "local_uins": local_quick_uins(),
         "hint": hint, "setup": setup, "webui_error": webui_err,
         "updated_at": datetime.now().strftime("%H:%M:%S"), "session": session}
@@ -483,6 +489,9 @@ def refresh_qrcode(auto_start: bool = True, force: bool = False) -> dict:
     if _FSM.stage in PROTECTED_STAGES and not force:
         msg = "已扫码，正在确认或启动登录，请勿更换二维码。" if _FSM.stage != "ready" else "登录已经完成。"
         return {"ok": False, "protected": True, "stage": _FSM.stage, "error": msg}
+    if _FSM.stage == "attention" and _FSM.reason == "account_conflict" and not force:
+        return {"ok": False, "conflict": True, "protected": True,
+                "error": "电脑 QQ 已登录该账号，继续生成二维码无法解决冲突；请换号扫码，或退出电脑 QQ 后恢复登录。"}
     setup = napcat_setup.status(); started = False
     if not (setup.get("running") or _webui_reachable()):
         if not auto_start:

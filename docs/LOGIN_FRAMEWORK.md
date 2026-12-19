@@ -44,6 +44,10 @@ v3.9.0 起，登录不再由前端看到某个字段就立即调用恢复。`lib
 
 ## 受控恢复
 
+### 账号被电脑 QQ 占用
+
+冲突只看 QQ 核心的明确错误，例如“当前账号已登录，无法重复登录”。NapCat 在该错误下仍可能附带一张 `qrcodeurl`，因此不能再用“没有二维码”作为冲突的必要条件；否则页面会持续展示无法成功的二维码并自动轮换。现在冲突直接进入 `attention/account_conflict`，隐藏并冻结二维码，控制器不换码；`/api/qqlogin/refresh` 也返回 `conflict=true` 拒绝继续。状态同时返回从错误中提取的 `conflict_uin`，供“退出电脑 QQ 后恢复此账号”精确使用；另一个明确动作是换 QQ 扫码。主页读取同一状态并显示账号冲突。
+
 只有 `onebot_starting` 超过宽限期仍卡住，控制器才执行一次恢复，并先记入当前 generation 的 `auto_recovery_used`。之后的原始状态即使继续报告 QQ 已登录，也直接进入 `attention/interface_failed`，同一轮绝不循环重启。
 
 恢复前会重新读取 NapCat 的最新快速登录列表，避免刚扫码的新账号被旧账号缓存覆盖；只执行一次干净的 `napcat_launch.restart(uin=最新凭证)`，不使用会继承旧 `-q` 参数的 WebUI `RestartNapCat`。手动“不扫码重试启动接口”只在该失败阶段出现。

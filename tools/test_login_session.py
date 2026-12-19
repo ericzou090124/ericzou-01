@@ -97,6 +97,12 @@ def main():
     gap=qqlogin._qr_pick_live({},True);new=qqlogin._qr_pick_live({"qrcodeurl":"fresh"},True)
     qqlogin._cache_qr=old_cache;qqlogin._render_text=old_render
     check("online refresh gap never falls back to old cache as a new QR",gap==("","","",0) and new[0]=="rendered:fresh",str((gap,new)))
+    # Desktop QQ conflict may still come with a qrcodeurl. It is terminal even
+    # while the raw QR looks fresh, and must never drive another refresh.
+    cf=LoginFSM();cs=cf.observe(sample(account_conflict=True,qr_key="conflict-qr",qr_age_s=0),3000)
+    check("account conflict wins even when raw QR is present",cs.stage=="attention" and cs.reason=="account_conflict" and not cs.qr_visible and not cs.refresh_allowed,str(cs))
+    qqlogin._FSM=cf;qqlogin._LEDGER=QrLedger();blocked_conflict=qqlogin.refresh_qrcode()
+    check("conflict blocks refresh loop",blocked_conflict.get("conflict") is True and blocked_conflict.get("ok") is False,str(blocked_conflict))
     print(f"\n{passed} passed, {len(failed)} failed")
     return 1 if failed else 0
 

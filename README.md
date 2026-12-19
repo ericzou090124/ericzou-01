@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v3.9.1-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.9.2-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -65,7 +65,7 @@
 | ✅ **群聊全量框选（v3.5.0）** | 在线读取本 QQ 加入的**全部群**（实测 28 个），离线也能从缓存目录列出真实群号；弹窗可搜索、全选/全不选、批量保存，保存后自动刷新分类树 |
 | 🚀 **导入后立刻见效（v3.5.0）** | 导入完成自动用 `obsidian://open` 打开本库并定位「本次导入报告」；新文件在原有分类大纲里带 🆕 标记，可挑选已有库 / 新建库并自动迁移已导入资料 |
 | 📖 **库内 AI 读取全文（v3.5.0）** | `scope=all` 覆盖全部 1626 份目录，已导入的可一键「读取全文」；全部笔记写入完整正文，Obsidian 全局搜索也能搜到内容；插件升级 v1.2.0 |
-| 🔐 **登录会话状态机（v3.9.1）** | 二维码按内容哈希记录真实有效期，到期先隐藏再换码；扫码确认、登录和 OneBot 启动期间禁止刷新/重启。换码间隙也不会把官方缓存误当下一代新码。后端控制器唯一执行自动动作，接口卡死只恢复一次；登录页以大二维码、倒计时和五步进度展示真实阶段。详见 [登录框架](docs/LOGIN_FRAMEWORK.md) |
+| 🔐 **登录会话状态机（v3.9.2）** | 二维码按内容哈希记录真实有效期，到期先隐藏再换码；扫码确认、登录和 OneBot 启动期间禁止刷新/重启。账号冲突以 QQ 核心报错为最高优先级，即使 NapCat 仍返回二维码也立即停码并停止轮换；主页与登录页统一提示冲突及处理方式。详见 [登录框架](docs/LOGIN_FRAMEWORK.md) |
 | 📴 **离线导入不再空转（v3.6.0）** | 修复「报错且 0 份导入」：当前筛选前 30 条与本机已另存文件没有交集时，自动从本机可导入清单取满一批（仍守白名单、精确匹配、显式确认、单批上限）。实测 30/30 成功 |
 | 🆕 **独立新库自动登记（v3.6.0）** | 新建 `~/Desktop/QQ群资料新库` 并自动写进 `%APPDATA%\obsidian\obsidian.json`（只追加自己那一条，不删其它库）；`obsidian://open` 不再误开旧库，导入后立刻打开报告 |
 | 👥 **当前 QQ 内任意切换 / 添加群聊（v3.6.0）** | 左栏下拉「＋ 读取 / 添加群聊…」直达弹窗，新人也能「读取我的 QQ 群 → 搜索 → 全选 / 手动补群号 → 保存」，保存后自动刷新来源与分类树；不再只盯着预设的 3 个群 |
@@ -266,6 +266,7 @@ A：不会。工具只用独立新库 `~/Desktop/QQ群资料新库`（v3.6.0 起
 
 ## 版本历史（摘要）
 
+- **v3.9.2**：修复账号冲突被误判为普通等待扫码：不再要求冲突同时“没有二维码”；识别 NapCat 报错中的占用账号，停止自动换码，登录页明确提供“已退出电脑 QQ · 恢复此账号”和“换一个 QQ 扫码”，主页显示“账号冲突”而不是“未登录”。
 - **v3.9.1**：补齐换码间隙保护：WebUI 在线但暂时没有 `qrcodeurl` 时不再回落官方缓存冒充新码，只保留上一代已过期的身份等待真正的新内容；generation 只随二维码内容变化递增，不再出现短暂回跳或重复阶段事件。
 - **v3.9.0**：重做 QQ 登录会话框架。修复旧二维码被重新渲染成“新码”、扫码后正常等待 OneBot 时被自动恢复打断、恢复继承旧账号参数、前端轮询重叠与二维码闪烁；新增真实有效期、受控单次恢复、登录事件轨迹和新的五步登录页。
 - **v3.8.0**：主页视觉与信息架构重做。顶栏收敛为 QQ 登录、同步来源和更多菜单；知识库区只保留导入、打开、库管理三个主入口，低频操作收进下拉菜单；新增渐变光晕背景、毛玻璃卡片、入库进度、文件类型图标、单行类型筛选和完整的窄屏适配。资料区在手机宽度优先展示，不再横向溢出。

@@ -79,7 +79,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let lastQrKey = '', lastStage = '', lastPlaceholder = '', busy = false, done = false, restoring = false, autoStartTried = false, timer = 0, ticking = false, everHadQr = false;
+let lastQrKey = '', lastStage = '', lastPlaceholder = '', busy = false, done = false, restoring = false, autoStartTried = false, timer = 0, ticking = false, everHadQr = false, conflictUin = '';
 
 function banner(text = '', cls = 'info') { const b = $('#banner'); b.className = cls; b.textContent = text; }
 async function post(path, body = {}) { const r = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
@@ -109,6 +109,7 @@ async function restore() {
 
 function render(d) {
   const s = d.session || {}, stage = s.stage || (d.is_login ? 'onebot_starting' : 'requesting_qr');
+  conflictUin = String(d.conflict_uin || '');
   document.body.dataset.stage = stage; setSteps(stage);
   $('#p-gateway').className = 'live' + (d.napcat_running ? ' on' : '');
   $('#p-gateway').textContent = d.napcat_running ? '登录服务已连接' : '登录服务未运行';
@@ -145,7 +146,9 @@ function render(d) {
   show('#btn-start', stage === 'stopped');
   show('#btn-qr', canQr); $('#btn-qr').disabled = busy || stage === 'qr_expired' || stage === 'starting';
   $('#btn-qr').textContent = stage === 'qr_ready' ? '换一张二维码' : (s.reason === 'login_rolled_back' ? '重新开始扫码' : '刷新二维码');
-  show('#btn-recover', stage === 'attention' && s.reason === 'interface_failed');
+  const showRecover = stage === 'attention' && ['interface_failed','account_conflict'].includes(s.reason);
+  show('#btn-recover', showRecover);
+  $('#btn-recover').textContent = s.reason === 'account_conflict' ? '已退出电脑 QQ · 恢复此账号' : '不扫码重试启动接口';
   show('#btn-switch-card', stage === 'attention' && d.account_conflict);
   show('#btn-qr-anyway', stage === 'attention' && s.reason === 'interface_failed');
   $('#btn-qr').hidden = !canQr;
@@ -187,7 +190,7 @@ async function quickLogin(uin) {
 }
 async function recover() {
   if (busy || done) return; busy = true; $('#btn-recover').disabled = true; banner('正在执行一次受控恢复，不会更换当前二维码…', 'info');
-  try { const r = await post('/api/qqlogin/recover'); banner(r.ok ? '群文件接口已恢复，正在进入主页…' : (r.error || '恢复未成功'), r.ok ? 'ok' : 'warn'); if (r.ok) { done = true; setTimeout(goHome, 1000); } }
+  try { const r = await post('/api/qqlogin/recover', {uin: conflictUin || ''}); banner(r.ok ? '群文件接口已恢复，正在进入主页…' : (r.error || '恢复未成功'), r.ok ? 'ok' : 'warn'); if (r.ok) { done = true; setTimeout(goHome, 1000); } }
   catch (e) { banner('恢复请求失败：' + e.message, 'warn'); } finally { busy = false; $('#btn-recover').disabled = false; if (!done) tick(); }
 }
 

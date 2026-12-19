@@ -28,18 +28,27 @@ function nodeParam(path) { return encodeURIComponent(JSON.stringify(path)); }
 
 async function loadState() {
   const d = await api('/api/state');
+  let login = null;
+  try { login = await api('/api/qqlogin/status'); } catch (_) { /* 登录诊断失败不阻断离线资料浏览 */ }
   state.counts = d.counts; state.source = d.source;
   window.__cap = d.download_cap || 30;
   const on = d.source.mode === 'live';
+  const conflict = !!login?.account_conflict;
+  const startingInterface = !!(login?.is_login && !login?.onebot_online && !conflict);
   const loginBtn = $('#btn-login');
-  loginBtn.className = on ? 'btn status-btn' : 'btn status-btn warn';
-  loginBtn.lastElementChild.textContent = on ? 'QQ 在线' : 'QQ 登录';
-  loginBtn.title = on ? 'QQ 已在线，可打开登录页查看状态' : 'QQ 登录态失效，打开网页扫码登录';
-  const offlineNote = (!on && (d.source.errors || []).length)
-    ? `<div class="offline-box"><b>QQ 暂未连接</b>，当前展示离线快照。<br>${esc(d.source.errors[0])}<br><button class="ask-inline" id="sb-napcat">启动 NapCat</button></div>`
-    : '';
+  loginBtn.className = (on || login?.onebot_online) ? 'btn status-btn' : 'btn status-btn warn';
+  loginBtn.lastElementChild.textContent = conflict ? '账号冲突' : (startingInterface ? '接口启动中' : ((on || login?.onebot_online) ? 'QQ 在线' : 'QQ 登录'));
+  loginBtn.title = conflict ? '电脑 QQ 已登录同一账号，NapCat 无法重复登录；点击查看处理' : (startingInterface ? 'QQ 正在启动群文件接口，无需重新扫码' : ((on || login?.onebot_online) ? 'QQ 已在线，可打开登录页查看状态' : 'QQ 未连接，打开登录页'));
+  let offlineNote = '';
+  if (conflict) {
+    offlineNote = `<div class="offline-box"><b>账号冲突</b>：电脑 QQ 已登录这个账号，NapCat 不能重复登录。<a href="/login" target="_blank">去换号或恢复登录</a></div>`;
+  } else if (startingInterface) {
+    offlineNote = `<div class="offline-box"><b>正在启动群文件接口</b>：QQ 已登录，请稍候，无需再次扫码。<a href="/login" target="_blank">查看进度</a></div>`;
+  } else if (!on && (d.source.errors || []).length) {
+    offlineNote = `<div class="offline-box"><b>QQ 暂未连接</b>，当前展示离线快照。${login?.napcat_running ? '' : '<br><button class="ask-inline" id="sb-napcat">启动 NapCat</button>'}</div>`;
+  }
   $('#stats').innerHTML = `
-    <div class="source-head"><strong>QQ 群文件</strong><span class="badge ${on ? '' : 'warn'}">${on ? '在线' : (d.source.mode === 'snapshot' ? '离线快照' : '未连接')}</span></div>
+    <div class="source-head"><strong>QQ 群文件</strong><span class="badge ${on ? '' : 'warn'}">${conflict ? '账号冲突' : (startingInterface ? '接口启动中' : (on ? '在线' : (d.source.mode === 'snapshot' ? '离线快照' : '未连接')))}</span></div>
     ${offlineNote}
     <div class="stat-grid">
       <div class="stat-tile"><strong>${d.counts.total}</strong><small>可见资料</small></div>
