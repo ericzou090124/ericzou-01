@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import (ai, catalog, config, config_validate, download, index, llm, localimport,  # noqa: E402
-                 napcat_launch, napcat_setup, qq, qqlogin, vault, vocab)
+                 napcat_launch, napcat_setup, qq, qqlogin, vault, vault_import, vocab)
 
 CAT = None
 SOURCE_STATUS = {"mode": "init", "online": False, "updated_at": "", "groups": {}, "errors": []}
@@ -59,7 +59,10 @@ def after_import(cat: dict, r: dict, body: dict, source: str = "QQ 群文件") -
     r["imported"] = len(changed)
     r["breakdown"] = breakdown
     vault.deploy_plugin()
-    r["notes_refreshed"] = vault.refresh_notes(cat)  # 全部已导入笔记补齐完整正文
+    # 导入中心逐项处理时已经写入对应笔记；只有旧同步通道才做全量升级补齐。
+    # 这样不会给目录中 downloaded=true 但资产已缺失的条目凭空生成空笔记。
+    r["notes_refreshed"] = (int(r.get("succeeded") or 0) if r.get("_skip_broad_refresh")
+                            else vault.refresh_notes(cat))
     if changed:
         vault.mark_recent(changed)
     r["outlines"] = vault.build_outlines(cat)
@@ -72,6 +75,10 @@ def after_import(cat: dict, r: dict, body: dict, source: str = "QQ 群文件") -
                  {"ok": True, "opened": False, "method": "skipped", "path": str(vault.v())})
     r["opened"] = bool(r["open"].get("opened"))
     return r
+
+
+# 导入中心：服务实例只保存计划与任务历史；所有写盘都发生在用户确认并创建任务之后。
+IMPORT_SERVICE = vault_import.ImportService(finalizer=after_import)
 
 
 def refresh(force_snapshot: bool = False) -> dict:
@@ -228,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "configured": configured, "available": available,
                                    "total_groups": len(available),
                                    "mode": SOURCE_STATUS.get("mode")})
-            if p in ("/app.js", "/style.css"):
+            if p in ("/app.js", "/style.css", "/import-center.js"):
                 return self._file(p.lstrip("/"))
             if p == "/api/qqlogin/status":
                 return self._send(qqlogin.status())
@@ -294,6 +301,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(r)
             if p == "/api/vault/status":
                 return self._send(vault.status(ensure()))
+            if p == "/api/vault/import/catalog":
+                # 导入中心只读清单：每次请求先同步来源与登录态，避免弹窗拿旧状态做决定。
+                try:
+                    qs = qqlogin.status()
+                except Exception as e:  # noqa: BLE001 - 登录诊断失败不阻断离线清单
+                    qs = {"ok": False, "phase_text": f"登录状态读取失败：{type(e).__name__}"}
+                return self._send(vault_import.inventory(ensure(), SOURCE_STATUS, qs))
+            if p == "/api/vault/import/jobs":
+                return self._send(IMPORT_SERVICE.list_jobs(int(q.get("limit", ["12"])[0])))
+            if p == "/api/vault/import/job":
+                return self._send(IMPORT_SERVICE.get_job(q.get("id", [""])[0]))
             if p == "/api/vault/targets":
                 return self._send({"ok": True, "current": str(vault.v()),
                                    "vaults": vault.discover_vaults(),
@@ -481,61 +499,47 @@ class Handler(BaseHTTPRequestHandler):
                 if r.get("ok") and bool(body.get("open", True)):
                     r["open"] = vault.open_in_obsidian("00-使用说明.md")
                 return self._send(r)
+            if p == "/api/vault/import/plan":
+                # 只读计划：仅解析用户显式勾选的 ids；没有默认前 30 条，也不会自动放宽来源。
+                try:
+                    qs = qqlogin.status()
+                except Exception as e:  # noqa: BLE001
+                    qs = {"ok": False, "phase_text": f"登录状态读取失败：{type(e).__name__}"}
+                return self._send(IMPORT_SERVICE.create_plan(
+                    ensure(), body.get("ids") or [], body.get("channel") or "auto", SOURCE_STATUS, qs))
+            if p == "/api/vault/import/start":
+                r = IMPORT_SERVICE.start_job(ensure(), str(body.get("plan_id") or ""),
+                                             bool(body.get("confirm")), body.get("options") or {}, SOURCE_STATUS)
+                return self._send(r, 200 if r.get("ok") else 400)
+            if p == "/api/vault/import/cancel":
+                r = IMPORT_SERVICE.cancel(str(body.get("id") or ""))
+                return self._send(r, 200 if r.get("ok") else 400)
             if p == "/api/vault/import":
-                # 一键批量导入：显式确认 + 当前范围（或指定 ids），复用 download 的全部闸门。
-                # 离线 / QQNT 内核异常时自动改走「本机已另存文件」通道，链路不中断。
+                # v4 兼容端点：旧版“不传 ids 就自动取当前范围前 30 条/离线自动取满”的策略已删除。
+                # 只保留显式 ids 的同步执行能力，新界面走 /plan + /start 的逐项后台任务。
                 cat = ensure()
-                explicit_ids = [str(i) for i in (body.get("ids") or []) if i]
-                ids = list(explicit_ids)
-                if not ids:
-                    try:
-                        node = json.loads(body.get("node", "[]") or "[]")
-                    except Exception:
-                        node = []
-                    cap = int(config.CFG.get("max_download_per_batch", 30))
-                    xs, _t = catalog.query(cat, body.get("dim") or "subject", node,
-                                           body.get("q") or "", 100000, with_total=True,
-                                           kind=body.get("kind") or "", cfg=config.CFG,
-                                           group=body.get("group") or "")
-                    ids = [x["id"] for x in xs if not x.get("downloaded")][:cap]
-                filters = {"group": body.get("group") or "", "kind": body.get("kind") or ""}
-                # v3.6.0：离线兜底不能只盯着「当前筛选前 30 条」。
-                # 用户点「一键批量导入」时若这 30 条恰好没有本机另存副本，
-                # 旧版会直接报错且一份都不导入；现在自动改从本机可导入清单取满一批。
-                widen = not explicit_ids
+                explicit_ids = list(dict.fromkeys(str(i) for i in (body.get("ids") or []) if i))
+                if not explicit_ids:
+                    return self._send({"ok": False,
+                                       "error": "旧版未选择文件的整批导入已停用；请在新导入中心显式勾选文件后确认。"})
+                ids = explicit_ids
                 if SOURCE_STATUS.get("mode") == "snapshot" or not qq.online():
                     pairs = localimport.pick(cat, ids)
-                    widened = False
-                    if not pairs and widen:
-                        pairs = localimport.pick(cat, [], widen=True, filters=filters)
-                        widened = bool(pairs)
                     if not pairs:
-                        n_avail = len(localimport.available(cat))
                         return self._send({"ok": False,
-                                           "error": "QQ 在线下载不可用，且所选范围内没有本机已另存的对应文件。"
-                                                    + (f"（本机共 {n_avail} 份可离线导入文件，但都不在当前筛选范围内；"
-                                                       "清空筛选再导入即可）" if n_avail else
-                                                       "可把 QQ 群文件另存到 config.json 的 local_import_dirs 目录后再试。")
-                                                    + " 也可点「刷新来源」恢复在线。",
-                                           "available_local": n_avail,
+                                           "error": "QQ 在线下载不可用，所选文件中也没有本机已另存副本。",
                                            "vault": vault.status(cat)})
                     r = localimport.run(cat, pairs, bool(body.get("confirm")))
                     r["source"] = "local_saved_file"
-                    r["offline_widened"] = widened
-                    r["available_local"] = len(localimport.available(cat))
                 else:
                     r = download.run(cat, ids, "selection", bool(body.get("confirm")), "", "")
-                    # 在线但直链内核异常时，同样用本地已另存文件兜底，不让链路断在这一步
                     if not r.get("ok"):
                         pairs = localimport.pick(cat, ids)
-                        if not pairs and widen:
-                            pairs = localimport.pick(cat, [], widen=True, filters=filters)
                         if pairs:
                             local_r = localimport.run(cat, pairs, bool(body.get("confirm")))
                             if local_r.get("ok"):
                                 local_r["source"] = "local_saved_file_fallback"
                                 local_r["online_error"] = r.get("error") or ""
-                                local_r["offline_widened"] = bool(pairs) and not explicit_ids
                                 r = local_r
                 if r.get("ok"):
                     src = ("本机已另存群文件" if str(r.get("source", "")).startswith("local")

@@ -204,8 +204,8 @@ async function showPreview(id) {
   $('#pv-copy').onclick = () => { navigator.clipboard.writeText(x.asset_abs || x.path); toast('已复制路径'); };
 }
 
-function modal(html) { $('#dialog').innerHTML = html; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); }
+function modal(html, cls = '') { $('#dialog').className = 'dialog' + (cls ? ' ' + cls : ''); $('#dialog').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); if (window.importCenterOnClose) window.importCenterOnClose(); }
 $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
 
 async function confirmDownload(ids, scope, nodeName, singleName) {
@@ -419,65 +419,10 @@ async function loadVault() {
       if (ls.pending > 0) localHint = `<span class="dot">•</span>本机已有 <b>${ls.pending}</b> 份可离线导入`;
     } catch (_) { /* 只读盘点失败不影响主链路 */ }
     const reportHint = v.report_exists ? `<span class="dot">•</span>最近导入 <b>${v.recent}</b> 份` : '';
-    $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total}<span class="dot">•</span>待导入 <b>${v.pending}</b>${localHint}${reportHint}`;
-    $('#vault-note').textContent = `导入后自动生成分类笔记、多级大纲与导入报告，新文件带 🆕 标记。每批最多 ${window.__cap || 30} 个文件；QQ 离线时可使用本机已另存的群文件。`;
+    const missingHint = v.missing_assets ? `<span class="dot">•</span><span style="color:var(--warn)"><b>${v.missing_assets}</b> 条目录标记缺资产</span>` : '';
+    $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total}<span class="dot">•</span>待导入 <b>${v.pending}</b>${missingHint}${localHint}${reportHint}`;
+    $('#vault-note').textContent = '点「导入到 Obsidian」打开导入中心：可搜索并自由选择全部已抓取资料，逐项查看 QQ、 本机副本与目标库状态；确认后显示实时进度、实际通道和失败原因。';
   } catch (e) { $('#vault-stat').textContent = '库状态读取失败：' + e.message; }
-}
-
-async function vaultImportModal() {
-  const cap = window.__cap || 30;
-  const pending = state.files.filter(f => !f.downloaded);
-  const preview = pending.slice(0, cap);
-  let targets = null;
-  try { targets = await api('/api/vault/targets'); } catch (_) { /* 目标库只读失败不阻断导入 */ }
-  let localInfo = null;
-  try { localInfo = await api('/api/local/scan'); } catch (_) { /* 离线清单读取失败不阻断导入 */ }
-  window.__vaultTargets = targets;
-  const opts = (targets?.vaults || []).map(v =>
-    `<option value="${esc(v.path)}" ${v.current ? 'selected' : ''}>${esc(v.name)}${v.current ? '（当前库）' : ''} · ${esc(v.path)}</option>`).join('');
-  modal(`<div class="dialog-head"><h3>一键批量导入到 Obsidian</h3><span class="link dialog-close" id="vi-close">关闭 ✕</span></div>
-    <div class="muted">将按<b>当前筛选范围</b>（${state.path.length ? esc(state.path.join(' › ')) : '全部'}）导入尚未下载的文件，
-    单批最多 <b>${cap}</b> 个。导入后自动抽取正文、按原有分类落盘，生成预览笔记、多级大纲与「本次导入报告」。</div>
-    ${localInfo && localInfo.pending ? `<div class="muted" style="margin-top:8px">🔌 QQ 未在线：本机已另存 <b>${localInfo.pending}</b> 份可导入的真实群文件，
-    当前筛选范围里没有对应文件时会自动从这批文件取满一批，不会再出现「报错且一份都没导入」。</div>` : ''}
-    <div class="list" style="margin-top:10px">${preview.length ? preview.slice(0, 8).map(x => `<div>· ${esc(x.name)}</div>`).join('') : '<div>当前页没有待下载文件</div>'}${preview.length > 8 ? `<div>… 其余 ${preview.length - 8} 个</div>` : ''}</div>
-    <label style="display:block;margin:12px 0 4px">导入到哪个 Obsidian 库</label>
-    <select id="vi-target" class="mini" style="width:100%">${opts || '<option value="">当前库</option>'}</select>
-    <input id="vi-newvault" placeholder="或新建一个库（填名称，自动建在桌面）" style="width:100%;margin-top:6px">
-    <label style="display:block;margin:12px 0 0"><input type="checkbox" id="vi-open" checked> 导入后自动在 Obsidian 打开「本次导入报告」</label>
-    <label style="display:block;margin:6px 0 0"><input type="checkbox" id="vi-confirm"> 我已确认：这会真实写入文件到本机 Obsidian 库（QQ 离线时用已另存的群文件）</label>
-    <div class="actions"><button class="btn" id="vi-cancel">取消</button><button class="btn primary" id="vi-ok">确认批量导入</button></div>
-    <div class="muted" id="vi-msg" style="margin-top:8px"></div>`);
-  $('#vi-close').onclick = closeModal; $('#vi-cancel').onclick = closeModal;
-  $('#vi-ok').onclick = async () => {
-    if (!$('#vi-confirm').checked) return $('#vi-msg').textContent = '请先勾选确认。';
-    const btn = $('#vi-ok'); btn.disabled = true; btn.textContent = '导入中…';
-    const msg = (t) => { $('#vi-msg').textContent = t; };
-    try {
-      const newName = ($('#vi-newvault').value || '').trim();
-      const sel = ($('#vi-target').value || '');
-      const cur = targets?.current || '';
-      let target = null;
-      if (newName) target = { kind: 'new', name: newName };
-      else if (sel && cur && sel !== cur) target = { kind: 'existing', path: sel };
-      if (target) {
-        msg('正在准备目标 Obsidian 库（部署 AI 插件、保留原有配置）…');
-        const tr = await api('/api/vault/target', {method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({target, open:false})});
-        if (!tr.ok) throw new Error(tr.error || '目标库切换失败');
-      }
-      msg('正在导入、抽取正文、自动分类入库（可能需要一点时间）…');
-      const r = await api('/api/vault/import', {method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({confirm:true, ids:[], dim:state.dim,
-          node:JSON.stringify(state.path), q:state.search||'', group:state.group||'', kind:state.kind||'',
-          open_after: $('#vi-open').checked})});
-      if (!r.ok) throw new Error(r.error || '未知原因');
-      state.selected.clear(); await loadState(); await reload(); await loadVault();
-      vaultResultModal(r);
-    } catch (e) {
-      msg('导入失败：' + e.message); btn.disabled = false; btn.textContent = '确认批量导入';
-    }
-  };
 }
 
 function vaultResultModal(r) {
@@ -544,7 +489,7 @@ async function vaultTargetModal() {
         body: JSON.stringify({target})});
       if (!r.ok) throw new Error(r.error || '切换失败');
       closeModal();
-      toast(`已切换到「${r.name}」：AI 插件已部署、大纲已重建${r.migrated ? `、迁移 ${r.migrated} 份已导入资料` : ''}`, 8000);
+      toast(`已切换到「${r.name}」：AI 插件已部署、大纲已重建${r.migrated ? `、迁移 ${r.migrated} 份已导入资料` : ''}${r.missing_reset ? `、校正 ${r.missing_reset} 条缺失资产标记` : ''}`, 8000);
       await loadVault(); await loadState(); await reload();
     } catch (e) { btn.disabled = false; btn.textContent = '使用这个库'; $('#vt-msg').textContent = '失败：' + e.message; }
   };
@@ -601,7 +546,6 @@ function vaultSearchModal() {
   $('#vq-q').onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }
 
-$('#btn-vault-import').onclick = vaultImportModal;
 $('#btn-vault-search').onclick = vaultSearchModal;
 $('#btn-vault-target').onclick = vaultTargetModal;
 const openInObsidian = async (file) => {

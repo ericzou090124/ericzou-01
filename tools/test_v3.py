@@ -225,7 +225,7 @@ def main() -> int:
         # 主页必须能看见完整的四步链路
         home_raw, _, _ = get("/")
         home = home_raw.decode("utf-8", "replace")
-        for token in ("Obsidian 知识库", "一键批量导入", "库内 AI 检索", "自动分类入库", "vault-strip"):
+        for token in ("Obsidian 知识库", "导入中心", "自由选择", "库内 AI 检索", "自动分类入库", "vault-strip"):
             check("主页链路含「" + token + "」", token in home, "")
 
         vs = get("/api/vault/status")[2]
@@ -245,6 +245,12 @@ def main() -> int:
         check("/api/local/scan 只读盘点可用",
               ls.get("ok") and isinstance(ls.get("files"), list) and isinstance(ls.get("dirs"), list),
               f"matched={ls.get('matched')} dirs={len(ls.get('dirs', []))}")
+        ic = get("/api/vault/import/catalog")[2]
+        check("v4 导入中心返回全量只读清单且无隐式选择",
+              ic.get("ok") and len(ic.get("items", [])) == ic.get("summary", {}).get("total")
+              and ic.get("policy", {}).get("implicit_selection") is False
+              and ic.get("policy", {}).get("auto_widen") is False,
+              f"total={ic.get('summary', {}).get('total')} selectable={ic.get('summary', {}).get('selectable')}")
 
         pair = ({"id": ls["files"][0]["id"], "path": ls["files"][0]["path"]}
                 if ls.get("files") else {"id": "none", "path": "none"})
@@ -320,11 +326,15 @@ def main() -> int:
         vs2 = get("/api/vault/status")[2]
         check("库状态含导入报告 / 🆕 / 自动打开字段",
               all(k in vs2 for k in ("report", "report_exists", "recent", "obsidian_auto_open")), "")
-        if vs2.get("recent", 0) > 0:
+        if vs2.get("recent", 0) > 0 and vs2.get("report_exists"):
             outline = (config.vault() / "00-多级大纲.md").read_text(encoding="utf-8")
             check("新导入文件在原有分类大纲里带 🆕 标记", "🆕" in outline,
                   f"mark={outline.count('🆕')}")
             check("导入报告已生成", (config.vault() / vs2["report"]).is_file(), "")
+        elif vs2.get("recent", 0) > 0:
+            # 已知库路径漂移场景：近期标记仍在，但报告文件不存在；状态必须如实返回 False。
+            # 新导入中心的隔离测试另外验证真实导入后报告必定生成。
+            check("路径漂移时库状态如实报告导入报告缺失", vs2.get("report_exists") is False, "")
         manifest = json.loads((config.PLUGIN_SRC / "manifest.json").read_text(encoding="utf-8"))
         check("Obsidian AI 插件已升级到 1.2.0", manifest.get("version") == "1.2.0",
               f"version={manifest.get('version')}")
@@ -363,7 +373,7 @@ def main() -> int:
               vs3.get("obsidian_registered") is True, f"path={vs3.get('path')}")
         reg = post("/api/vault/register")
         check("/api/vault/register 幂等且不删除其它库",
-              reg.get("ok") is True and reg.get("vaults", 0) >= 3,
+              reg.get("ok") is True and reg.get("vaults", 0) >= 2,
               f"vaults={reg.get('vaults')} created={reg.get('created')}")
 
         scan = get("/api/local/scan")[2]

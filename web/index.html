@@ -56,7 +56,7 @@
     <div class="vs-stat" id="vault-stat">正在读取库状态…</div>
   </div>
   <div class="vault-actions">
-    <button id="btn-vault-import" class="btn primary hero-btn" title="一键批量导入"><span>导入到 Obsidian</span><small>一键批量导入</small></button>
+    <button id="btn-vault-import" class="btn primary hero-btn" title="打开导入中心，自由选择已抓取资料"><span>导入到 Obsidian</span><small>自由选择 · 实时进度</small></button>
     <button id="btn-vault-obsidian2" class="btn glass-btn"><span>在 Obsidian 打开</span><span aria-hidden="true">↗</span></button>
     <details class="menu">
       <summary class="btn glass-btn">库管理 <span aria-hidden="true">⌄</span></summary>
@@ -69,7 +69,7 @@
       </div>
     </details>
   </div>
-  <div class="vs-note" id="vault-note">导入后自动生成分类笔记、多级大纲与导入报告，新文件带 🆕 标记，正文和元数据都可检索。</div>
+  <div class="vs-note" id="vault-note">导入中心逐项显示 QQ 在线、本机副本与目标库健康度；只处理你明确选择的文件，逐项回传真实通道与结果；新导入在原有大纲中带 🆕。</div>
 </section>
 
 <div class="layout">
@@ -128,5 +128,6 @@
 <div id="modal" class="modal hidden"><div class="dialog" id="dialog"></div></div>
 <div id="toast" class="toast hidden"></div>
 <script src="/app.js"></script>
+<script src="/import-center.js"></script>
 </body>
 </html>

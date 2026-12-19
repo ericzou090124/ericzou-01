@@ -36,13 +36,13 @@ SUMS_NAME = "SHA256SUMS.txt"
 REQUIRED_IN_ZIP = (
     "server.py", "config.json", "README.md", "LICENSE", "start.bat", "install.bat",
     "docs/INSTALL.md", "docs/FEATURES.md", "docs/CHANGELOG.md", "docs/DEVLOG.md",
-    "tools/smoke_test.py", "tools/verify_release.py", "tools/test_v3.py",
+    "tools/smoke_test.py", "tools/verify_release.py", "tools/test_v3.py", "tools/test_vault_import.py",
     "tools/setup_napcat.py", "tools/setup_napcat.bat", "tools/reclassify.py",
-    "web/index.html", "web/app.js", "web/login.html", "web/setup.html",
+    "web/index.html", "web/app.js", "web/import-center.js", "web/login.html", "web/setup.html",
     "lib/index.py", "lib/napcat_setup.py", "lib/classify.py", "lib/document_classifier.py",
     "lib/login_session.py",
     "lib/catalog.py", "models/document_classifier_v1.json.gz",
-    "lib/vault.py", "lib/localimport.py", "lib/ai.py", "lib/vocab.py", "lib/download.py",
+    "lib/vault.py", "lib/vault_import.py", "lib/localimport.py", "lib/ai.py", "lib/vocab.py", "lib/download.py",
     "lib/qqlogin.py", "lib/napcat_launch.py", "lib/qq.py",
     "START_HERE.txt", "VERSION.txt", INSTALLER_NAME,
 )
@@ -71,16 +71,19 @@ START_HERE = """资源管理 · 从这里开始（START HERE）
 
   3) 主页「Obsidian 知识库」卡片就是完整链路：
        ① 左侧「分类整理」按学科 / 类型 / 来源逐级下钻（计数严格一致、无空分类）
-       ② 点「一键批量导入到 Obsidian」：可选已有库 / 新建库，勾选确认
-       ③ 自动抽取正文、按「来源/群聊/领域/学科/类型」分类入库，生成含完整正文的
-          预览笔记与多级大纲，新导入文件在原有分类里带 🆕 标记
-       ④ 导入完成会自动打开 Obsidian 并定位「00-本次导入.md」报告；网页也弹出成效卡
+       ② 点「导入到 Obsidian」打开宽版导入中心：顶部实时同步 QQ/OneBot、真实入库、
+          本机副本、QQ 可下载与缺资产数量；默认零选择，按需搜索/筛选并逐项勾选
+       ③ 可选已有库或新建库、选择智能/仅本机/仅 QQ 通道；只读计划逐项核对数量、
+          来源、跳过与阻止原因，必须显式确认才会创建后台任务
+       ④ 任务页显示当前文件、进度、实际通道、回退与失败原因；可取消、重试失败项
+       ⑤ 完成后生成预览笔记、多级大纲与「00-本次导入.md」，新文件带 🆕，可按设置自动打开
        新库默认在 桌面\\QQ群资料新库，是**独立新库**，会自动登记进 Obsidian 库列表，
        不覆盖你原有的任何笔记库。
        也可在导入弹窗 /「挑选 / 新建库」里选本机已有库（保留其原有设置，只追加插件）。
        库内 AI 可检索全部资料并「读取全文」；扫描件 / 压缩包 / 旧版 .doc 无正文会如实说明；
        AI 问答对任意学科都自动召回，不只擅长四六级。
-       QQ 群文件直链不可用时，会自动从本机已另存的群文件里取满一批导入，不报错、不空转。
+       QQ 离线时导入中心会标出白名单目录中的“本机副本”；只处理你明确选择的条目，
+       不再自动取前 30 条，也不会导入未勾选文件或偷偷替换来源。
 
 【只想一键装好？】
   本压缩包里的 resource-manager-installer.bat 也可以直接双击，
@@ -102,9 +105,11 @@ START_HERE = """资源管理 · 从这里开始（START HERE）
 
 VERSION_TXT = """Resource Manager {version}
 
-本版重点：QQ 账号冲突识别与「一键恢复 / 换 QQ 扫码」、一键刷新网页、
-当前 QQ 全部群聊读取与自由添加、离线批量导入不再报「没有对应文件」、
-独立新 Obsidian 库自动登记并真实导入、无正文资料如实说明。
+本版重点：Obsidian 导入全流程重构。宽版导入中心展示全部已抓取资料与实时 QQ 状态，
+默认零选择，可搜索筛选、跨页多选、追加选择当前筛选；只读计划逐项核对本机副本、
+QQ 在线与目标库真实健康度，显式确认后后台任务逐项显示实际通道、进度、回退和失败原因，
+支持边界取消、失败项重试、持久历史与报告自动打开。删除前 30 条与离线自动取满，
+缺失资产不再谎报已入库，可用本机副本、QQ 或库内原文件显式修复。
 
 本压缩包包含仓库全部内容：
   - 程序：server.py / lib/ / web/ / obsidian_plugin/

@@ -310,9 +310,23 @@ def status(cat: dict | None = None) -> dict:
     cat = cat or catalog.load()
     xs = catalog.items(cat)
     root = v()
-    dl = [x for x in xs if x.get("downloaded")]
-    notes = sum(1 for x in dl if (root / x.get("note", "")).is_file()) if dl else 0
-    assets = sum(1 for x in dl if (root / x.get("asset", "")).is_file()) if dl else 0
+    recorded = [x for x in xs if x.get("downloaded")]
+    # downloaded 是目录历史标记，不等于当前目标库里真的有文件。库迁移或用户手工移动后，
+    # 必须以目标目录的真实非空资产为准，否则主页会继续谎报「已入库 9 份」。
+    dl, missing_assets = [], 0
+    for x in recorded:
+        rel = str(x.get("asset") or asset_rel(x))
+        p = root / rel
+        try:
+            present = p.is_file() and p.stat().st_size > 0
+        except OSError:
+            present = False
+        if present:
+            dl.append(x)
+        else:
+            missing_assets += 1
+    notes = sum(1 for x in dl if (root / (x.get("note") or note_rel(x))).is_file()) if dl else 0
+    assets = len(dl)
     outlines = len(list((root / "大纲").glob("*.md"))) if (root / "大纲").is_dir() else 0
     plugin = (root / ".obsidian" / "plugins" / "resource-manager-ai" / "main.js").is_file()
     reg = obsidian_registry()
@@ -335,6 +349,7 @@ def status(cat: dict | None = None) -> dict:
         "ok": True, "path": str(root), "name": root.name, "exists": root.is_dir(),
         "initialized": (root / "00-使用说明.md").is_file(),
         "total": len(xs), "downloaded": len(dl), "pending": len(xs) - len(dl),
+        "recorded_downloaded": len(recorded), "missing_assets": missing_assets,
         "notes": notes, "assets": assets, "outlines": outlines,
         "plugin": plugin, "by_kind": by_kind,
         "guides": ["00-使用说明.md", "00-批量导入指南.md", "00-AI检索说明.md",
@@ -630,16 +645,27 @@ def set_vault(target: dict) -> dict:
     init()
     # 登记到 Obsidian，保证 obsidian://open?vault=<库名> 真能定位到这个新库
     registry = register_vault(path)
-    migrated = 0
+    migrated, missing_reset = 0, 0
     for x in catalog.items(cat):
         if not x.get("downloaded"):
             continue
         rel = asset_rel(x)
         src = old / (x.get("asset") or rel)
         dst = path / rel
-        if not dst.is_file() and src.is_file():
+        src_ok = src.is_file() and src.stat().st_size > 0
+        dst_ok = dst.is_file() and dst.stat().st_size > 0
+        if not dst_ok and src_ok:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+            dst_ok = True
+        if not dst_ok:
+            # 旧库或新库都没有真实原文件：不能把历史 downloaded 标记继续带进新目标库，
+            # 否则导入中心会把它误当已导入并永久排除。清标记后可由用户显式重新导入/修复。
+            x["downloaded"] = False
+            x["asset"] = ""
+            x["note"] = ""
+            missing_reset += 1
+            continue
         bp = index.body_path(x["id"])
         body = ""
         if bp.is_file():
@@ -650,10 +676,11 @@ def set_vault(target: dict) -> dict:
         x["asset"] = rel
         x["note"] = write_note(x, body)
         migrated += 1
-    if migrated:
+    if migrated or missing_reset:
         catalog.save(cat)
         index.sync(cat)
     return {"ok": True, "path": str(path), "name": path.name, "migrated": migrated,
+            "missing_reset": missing_reset,
             "registry": registry, "outlines": build_outlines(cat), "vault": status(cat)}
 
 
