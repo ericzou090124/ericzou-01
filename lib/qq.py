@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -20,42 +21,76 @@ CONFIG_GLOB = os.path.join(
 )
 
 
-def _endpoint() -> tuple[str, str]:
+def _endpoint_candidates() -> list[tuple[str, str]]:
+    """Return every enabled local OneBot endpoint, without exposing its token.
+
+    NapCat writes one config per QQ account.  After switching accounts, the
+    first sorted file is often the old account, so choosing only the first one
+    at import time causes HTTP 403 even though OneBot 3000 is working.
+    """
+    out: list[tuple[str, str]] = []
     for f in sorted(glob.glob(CONFIG_GLOB)):
         try:
-            cfg = json.loads(Path(f).read_text(encoding="utf-8"))
+            cfg = json.loads(Path(f).read_text(encoding="utf-8-sig"))
         except Exception:
             continue
-        for s in cfg.get("network", {}).get("httpServers", []):
-            if s.get("enable") and s.get("token"):
-                return f"http://127.0.0.1:{s.get('port', 3000)}", s["token"]
-    return "http://127.0.0.1:3000", ""
+        for s in (cfg.get("network") or {}).get("httpServers", []):
+            if not isinstance(s, dict) or not s.get("enable"):
+                continue
+            item = (f"http://127.0.0.1:{int(s.get('port') or 3000)}", str(s.get("token") or ""))
+            if item not in out:
+                out.append(item)
+    if not out:
+        out.append(("http://127.0.0.1:3000", ""))
+    return out
+
+
+def _endpoint() -> tuple[str, str]:
+    """Compatibility helper for display/port discovery; requests try all configs."""
+    return _endpoint_candidates()[0]
 
 
 BASE, TOKEN = _endpoint()
+_ACTIVE = {"base": "", "token": ""}
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def call(path: str, payload: dict, timeout: int = 30, retries: int = 1) -> dict:
-    headers = {"Content-Type": "application/json"}
-    if TOKEN:
-        headers["Authorization"] = "Bearer " + TOKEN
     last = None
+    global BASE, TOKEN
     for attempt in range(retries + 1):
-        try:
-            req = urllib.request.Request(
-                BASE + path, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers,
-            )
-            with OPENER.open(req, timeout=timeout) as r:
-                out = json.loads(r.read().decode("utf-8"))
-            if out.get("retcode", 0) not in (0, None) or out.get("status") == "failed":
-                raise RuntimeError(str(out.get("wording") or out.get("message") or out)[:160])
-            return out.get("data") or {}
-        except Exception as e:
-            last = e
-            if attempt < retries:
-                time.sleep(0.5 * (attempt + 1))
+        candidates = _endpoint_candidates()
+        # Reuse the token that most recently worked, then try other account
+        # configs on 403/token failure.  A wrong token is cheap and local.
+        active = (_ACTIVE.get("base"), _ACTIVE.get("token"))
+        if active in candidates:
+            candidates.remove(active); candidates.insert(0, active)
+        for base, token in candidates:
+            headers = {"Content-Type": "application/json"}
+            if token:
+                headers["Authorization"] = "Bearer " + token
+            try:
+                req = urllib.request.Request(
+                    base + path, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                    headers=headers,
+                )
+                with OPENER.open(req, timeout=timeout) as r:
+                    out = json.loads(r.read().decode("utf-8"))
+                if out.get("retcode", 0) not in (0, None) or out.get("status") == "failed":
+                    raise RuntimeError(str(out.get("wording") or out.get("message") or out)[:160])
+                BASE, TOKEN = base, token
+                _ACTIVE.update(base=base, token=token)
+                return out.get("data") or {}
+            except urllib.error.HTTPError as e:
+                last = e
+                # 403/401 means this is the other account's token; try the next
+                # config immediately instead of sleeping on retries.
+                if e.code in (401, 403):
+                    continue
+            except Exception as e:
+                last = e
+        if attempt < retries:
+            time.sleep(0.5 * (attempt + 1))
     raise RuntimeError(f"{path} 失败：{last}")
 
 

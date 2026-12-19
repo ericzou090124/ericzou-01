@@ -9,7 +9,7 @@
 [![Search](https://img.shields.io/badge/Search-SQLite_FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)](lib/index.py)
 [![Vault](https://img.shields.io/badge/Vault-Obsidian-7C3AED?style=flat-square&logo=obsidian&logoColor=white)](lib/vault.py)
 [![Privacy](https://img.shields.io/badge/Privacy-Local_only-2E8B57?style=flat-square)](#-安全与隐私)
-[![Version](https://img.shields.io/badge/Version-v3.9.3-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.9.4-EA4AAA?style=flat-square)](docs/CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-2E8B57?style=flat-square)](LICENSE)
 
 ---
@@ -65,7 +65,7 @@
 | ✅ **群聊全量框选（v3.5.0）** | 在线读取本 QQ 加入的**全部群**（实测 28 个），离线也能从缓存目录列出真实群号；弹窗可搜索、全选/全不选、批量保存，保存后自动刷新分类树 |
 | 🚀 **导入后立刻见效（v3.5.0）** | 导入完成自动用 `obsidian://open` 打开本库并定位「本次导入报告」；新文件在原有分类大纲里带 🆕 标记，可挑选已有库 / 新建库并自动迁移已导入资料 |
 | 📖 **库内 AI 读取全文（v3.5.0）** | `scope=all` 覆盖全部 1626 份目录，已导入的可一键「读取全文」；全部笔记写入完整正文，Obsidian 全局搜索也能搜到内容；插件升级 v1.2.0 |
-| 🔐 **登录会话状态机（v3.9.3）** | 二维码按内容哈希记有效期，账号冲突立即停码；服务端在 OneBot 启动宽限内同时拒绝任何旧页面发来的恢复/重启，避免并发打断刚成功的扫码登录。恢复只使用最新凭证串行执行一次。详见 [登录框架](docs/LOGIN_FRAMEWORK.md) |
+| 🔐 **登录会话与 OneBot 多账号认证（v3.9.4）** | 二维码按内容哈希记有效期，账号冲突立即停码，恢复接口有瞬态保护与互斥锁。OneBot 请求会按当前登录账号自动匹配对应配置令牌；切换账号不再因读取旧账号令牌而永久 403。在线刷新只增量并入，不因当前账号可见范围较小而裁剪历史目录。详见 [登录框架](docs/LOGIN_FRAMEWORK.md) |
 | 📴 **离线导入不再空转（v3.6.0）** | 修复「报错且 0 份导入」：当前筛选前 30 条与本机已另存文件没有交集时，自动从本机可导入清单取满一批（仍守白名单、精确匹配、显式确认、单批上限）。实测 30/30 成功 |
 | 🆕 **独立新库自动登记（v3.6.0）** | 新建 `~/Desktop/QQ群资料新库` 并自动写进 `%APPDATA%\obsidian\obsidian.json`（只追加自己那一条，不删其它库）；`obsidian://open` 不再误开旧库，导入后立刻打开报告 |
 | 👥 **当前 QQ 内任意切换 / 添加群聊（v3.6.0）** | 左栏下拉「＋ 读取 / 添加群聊…」直达弹窗，新人也能「读取我的 QQ 群 → 搜索 → 全选 / 手动补群号 → 保存」，保存后自动刷新来源与分类树；不再只盯着预设的 3 个群 |
@@ -266,6 +266,7 @@ A：不会。工具只用独立新库 `~/Desktop/QQ群资料新库`（v3.6.0 起
 
 ## 版本历史（摘要）
 
+- **v3.9.4**：修复 OneBot“端口已开却永久离线”的根因：多账号配置不再在进程启动时固定第一份令牌；每次请求先试成功过的令牌，遇到 401/403 立即尝试其他账号令牌并缓存。切换账号后自动重配。在线刷新改为只增量并入，不裁剪另一账号曾见到的历史条目。
 - **v3.9.3**：服务端增加恢复互斥与瞬态保护：扫码确认、登录或 OneBot 启动宽限内，即使旧页面直接调用恢复接口也只会收到“仍在正常启动”，不会重启 NapCat；自动与手动恢复共用一把锁，并发请求被拒绝，恢复账号使用最新凭证或冲突报错中的明确账号。
 - **v3.9.2**：修复账号冲突被误判为普通等待扫码：不再要求冲突同时“没有二维码”；识别 NapCat 报错中的占用账号，停止自动换码，登录页明确提供“已退出电脑 QQ · 恢复此账号”和“换一个 QQ 扫码”，主页显示“账号冲突”而不是“未登录”。
 - **v3.9.1**：补齐换码间隙保护：WebUI 在线但暂时没有 `qrcodeurl` 时不再回落官方缓存冒充新码，只保留上一代已过期的身份等待真正的新内容；generation 只随二维码内容变化递增，不再出现短暂回跳或重复阶段事件。

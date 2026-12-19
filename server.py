@@ -106,8 +106,10 @@ def refresh(force_snapshot: bool = False) -> dict:
     if not rows:
         return {"ok": False, "error": "QQ 接口不可用且没有离线快照，请先运行 tools/bootstrap.py"}
     CAT = catalog.load()
-    # 只有 QQ 全量清单才允许按来源裁剪；其它来源一律纯增量并入，绝不删条目
-    n = catalog.upsert_manifest(CAT, rows, cfg, prune_source="QQ群" if mode == "live" else None)
+    # 在线遍历成功也不等于“当前账号可见范围覆盖历史全部资料”：切换 QQ 账号后
+    # 新账号可能只加入部分群。刷新一律按 id 增量并入，绝不因当前账号可见条目
+    # 较少而裁剪既有目录；清理失效条目应另做显式维护，不放在自动刷新里。
+    n = catalog.upsert_manifest(CAT, rows, cfg, prune_source=None)
     catalog.save(CAT)
     # 增量同步：刷新来源后只重算变化的条目（首次运行 idx_meta 为空时等效全量重建）
     idx = index.sync(CAT)
