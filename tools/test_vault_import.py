@@ -247,6 +247,35 @@ class VaultImportTests(unittest.TestCase):
         self.assertFalse(catalog.by_id(self.cat, "rq-local1")["downloaded"])
         self.assertEqual(done["progress"]["done"], 1)
 
+    def test_invalid_qq_uuid_is_learned_as_unavailable_until_file_id_changes(self):
+        plan = self.service.create_plan(self.cat, ["rq-remote1"], "qq", self.online, self.login)
+
+        def broken_qq(x):
+            return ({"id": x["id"], "name": x["name"], "ok": False,
+                     "error": "RuntimeError: /get_group_file_url 失败：real fileUUID not found!"}, False, x)
+
+        with mock.patch.object(qq, "online", return_value=True), mock.patch.object(download, "_process_one", side_effect=broken_qq):
+            started = self.service.start_job(self.cat, plan["plan_id"], True, {"open_after": False}, self.online)
+            done = self.service.wait(started["job"]["id"], 15)["job"]
+        self.assertEqual(done["state"], "failed")
+        self.assertEqual(done["results"][0]["code"], "qq_file_unavailable")
+        self.assertIn("UUID 已失效", done["results"][0]["error"])
+        x = catalog.by_id(self.cat, "rq-remote1")
+        self.assertTrue(x["qq_unavailable"])
+        inv = vault_import.inventory(self.cat, self.online, self.login)
+        row = {i["id"]: i for i in inv["items"]}["rq-remote1"]
+        self.assertFalse(row["qq_ready"])
+        self.assertEqual(row["status"], "unavailable")
+        self.assertEqual(row["reason_code"], "qq_file_unavailable")
+
+        base = {"id": "rq-remote1", "source": "QQ群", "group": "测试群", "group_id": 1, "path": "/remote-only.txt",
+                "name": "remote-only.txt", "folder": "", "ext": ".txt", "size_bytes": 16,
+                "size": "16 B", "uploader": "", "uploaded_at": "", "file_id": "fid", "busid": 102}
+        catalog.upsert_manifest(self.cat, [base], config.CFG)
+        self.assertTrue(catalog.by_id(self.cat, "rq-remote1").get("qq_unavailable"))
+        catalog.upsert_manifest(self.cat, [{**base, "file_id": "fresh-fid"}], config.CFG)
+        self.assertFalse(catalog.by_id(self.cat, "rq-remote1").get("qq_unavailable"))
+
     def test_http_center_routes_and_explicit_confirmation(self):
         import server
 

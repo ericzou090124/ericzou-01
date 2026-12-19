@@ -49,13 +49,16 @@ ASSETS = (INSTALLER, ZIP, SUMS)
 
 KEY_FILES = (
     "server.py", "config.json", "README.md", "LICENSE", "start.bat", "install.bat",
-    "docs/INSTALL.md", "docs/FEATURES.md", "docs/IMPORT_CENTER.md", "web/index.html", "web/app.js", "web/import-center.js",
+    "docs/INSTALL.md", "docs/FEATURES.md", "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md",
+    "web/index.html", "web/app.js", "web/import-center.js",
     "web/login.html", "web/setup.html",
     "lib/index.py", "lib/ai.py", "lib/napcat_setup.py", "lib/classify.py",
     "lib/document_classifier.py", "lib/login_session.py", "models/document_classifier_v1.json.gz",
-    "lib/catalog.py", "lib/vault.py", "lib/vault_import.py", "lib/vocab.py", "lib/localimport.py", "lib/download.py",
+    "lib/catalog.py", "lib/vault.py", "lib/vault_import.py", "lib/document_view.py", "lib/vocab.py", "lib/localimport.py", "lib/download.py",
     "lib/qq.py", "lib/qqlogin.py", "lib/napcat_launch.py",
-    "tools/smoke_test.py", "tools/test_v3.py", "tools/test_vault_import.py", "tools/setup_napcat.bat",
+    "tools/smoke_test.py", "tools/test_v3.py", "tools/test_vault_import.py", "tools/test_vault_format.py",
+    "tools/train_vault_style.py", "models/vault_style_v1.json", "training/vault_style/v1/exemplars.json",
+    "tools/setup_napcat.bat",
 )
 API_PATHS = ("/api/health", "/api/state", "/api/tree?dim=subject&node=%5B%5D",
              "/api/tree?dim=kind&node=%5B%5D", "/api/tree?dim=source&node=%5B%5D",
@@ -236,7 +239,7 @@ def main() -> int:
             pkg_cfg = json.loads((out / "config.json").read_text(encoding="utf-8"))
             check(not str(pkg_cfg.get("vault") or "").strip(),
                   f"发行包 config.json 混入开发机绝对路径：{pkg_cfg.get('vault')}")
-            check(str(pkg_cfg.get("vault_name") or "").strip() == "QQ群资料新库",
+            check(str(pkg_cfg.get("vault_name") or "").strip() == "QQ群资料知识库",
                   f"发行包默认新库名异常：{pkg_cfg.get('vault_name')}")
             print("  ✓ 发行包 config.json 已净化（新人自动在自己桌面建独立新库）")
             r1 = subprocess.run([sys.executable, "-m", "compileall", "-q", str(out)],

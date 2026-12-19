@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "name": "resource-manager-vault-style-exemplars",
+  "note": "全部为脱敏合成示范，不含真实群文件名或用户正文。",
+  "examples": [
+    {
+      "id": "example-pdf",
+      "ext": ".pdf",
+      "renderer": "native_embed",
+      "render_type": "PDF 原生预览",
+      "prose_from_body": false,
+      "native_embed": true,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "# 高等数学示范讲义\n\n> [!info] 资料信息\n\n## PDF 原生预览\n\n![[_附件/数学/课件资源/高等数学示范讲义-demo01.pdf]]"
+    },
+    {
+      "id": "example-image",
+      "ext": ".png",
+      "renderer": "native_embed",
+      "render_type": "图片原生预览",
+      "prose_from_body": false,
+      "native_embed": true,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "# 函数图像示范\n\n![[_附件/数学/课件资源/函数图像-demo02.png]]"
+    },
+    {
+      "id": "example-docx",
+      "ext": ".docx",
+      "renderer": "docx_markdown",
+      "render_type": "Word 文档文本",
+      "prose_from_body": false,
+      "native_embed": false,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "# 课程说明示范\n\n## 第一章 示范标题\n\n正文段落。\n\n- 第一条要点"
+    },
+    {
+      "id": "example-pptx",
+      "ext": ".pptx",
+      "renderer": "pptx_markdown",
+      "render_type": "幻灯片文本",
+      "prose_from_body": false,
+      "native_embed": false,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "## 第 1 页\n\n示范标题\n\n## 第 2 页\n\n示范要点"
+    },
+    {
+      "id": "example-xlsx",
+      "ext": ".xlsx",
+      "renderer": "xlsx_markdown",
+      "render_type": "工作表文本",
+      "prose_from_body": false,
+      "native_embed": false,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "## 工作表 1\n\n- A1：科目 ｜ B1：成绩"
+    },
+    {
+      "id": "example-code",
+      "ext": ".txt",
+      "renderer": "fenced_code",
+      "render_type": "纯文本 / 代码",
+      "prose_from_body": false,
+      "native_embed": false,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "示范代码块：保持等宽与缩进，不参与点引导线清洗。"
+    },
+    {
+      "id": "example-legacy",
+      "ext": ".doc",
+      "renderer": "attachment_only",
+      "render_type": "原文件附件",
+      "prose_from_body": false,
+      "native_embed": false,
+      "sections": ["资料定位", "渲染内容", "原文件", "分类导航"],
+      "sample": "提示卡：原文件已完整保存，请通过附件入口调用本机应用打开。"
+    }
+  ]
+}

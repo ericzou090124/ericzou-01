@@ -36,14 +36,17 @@ SUMS_NAME = "SHA256SUMS.txt"
 REQUIRED_IN_ZIP = (
     "server.py", "config.json", "README.md", "LICENSE", "start.bat", "install.bat",
     "docs/INSTALL.md", "docs/FEATURES.md", "docs/CHANGELOG.md", "docs/DEVLOG.md",
+    "docs/IMPORT_CENTER.md", "docs/VAULT_FORMAT_PLAN.md",
     "tools/smoke_test.py", "tools/verify_release.py", "tools/test_v3.py", "tools/test_vault_import.py",
+    "tools/test_vault_format.py", "tools/train_vault_style.py",
     "tools/setup_napcat.py", "tools/setup_napcat.bat", "tools/reclassify.py",
     "web/index.html", "web/app.js", "web/import-center.js", "web/login.html", "web/setup.html",
     "lib/index.py", "lib/napcat_setup.py", "lib/classify.py", "lib/document_classifier.py",
     "lib/login_session.py",
-    "lib/catalog.py", "models/document_classifier_v1.json.gz",
-    "lib/vault.py", "lib/vault_import.py", "lib/localimport.py", "lib/ai.py", "lib/vocab.py", "lib/download.py",
+    "lib/catalog.py", "models/document_classifier_v1.json.gz", "models/vault_style_v1.json",
+    "lib/vault.py", "lib/vault_import.py", "lib/document_view.py", "lib/localimport.py", "lib/ai.py", "lib/vocab.py", "lib/download.py",
     "lib/qqlogin.py", "lib/napcat_launch.py", "lib/qq.py",
+    "training/vault_style/v1/exemplars.json",
     "START_HERE.txt", "VERSION.txt", INSTALLER_NAME,
 )
 
@@ -76,8 +79,9 @@ START_HERE = """资源管理 · 从这里开始（START HERE）
        ③ 可选已有库或新建库、选择智能/仅本机/仅 QQ 通道；只读计划逐项核对数量、
           来源、跳过与阻止原因，必须显式确认才会创建后台任务
        ④ 任务页显示当前文件、进度、实际通道、回退与失败原因；可取消、重试失败项
-       ⑤ 完成后生成预览笔记、多级大纲与「00-本次导入.md」，新文件带 🆕，可按设置自动打开
-       新库默认在 桌面\\QQ群资料新库，是**独立新库**，会自动登记进 Obsidian 库列表，
+       ⑤ 完成后每份资料在左侧「资料库/学科/类型」成为独立 Markdown，直接点开；
+          PDF/图片原生嵌入，Word/PPT/Excel 清洗成结构文本，旧格式给明确附件入口
+       新库默认在 桌面\\QQ群资料知识库，是**独立新库**，会自动登记进 Obsidian 库列表，
        不覆盖你原有的任何笔记库。
        也可在导入弹窗 /「挑选 / 新建库」里选本机已有库（保留其原有设置，只追加插件）。
        库内 AI 可检索全部资料并「读取全文」；扫描件 / 压缩包 / 旧版 .doc 无正文会如实说明；
@@ -105,14 +109,16 @@ START_HERE = """资源管理 · 从这里开始（START HERE）
 
 VERSION_TXT = """Resource Manager {version}
 
-本版重点：Obsidian 导入全流程重构。宽版导入中心展示全部已抓取资料与实时 QQ 状态，
-默认零选择，可搜索筛选、跨页多选、追加选择当前筛选；只读计划逐项核对本机副本、
-QQ 在线与目标库真实健康度，显式确认后后台任务逐项显示实际通道、进度、回退和失败原因，
-支持边界取消、失败项重试、持久历史与报告自动打开。删除前 30 条与离线自动取满，
-缺失资产不再谎报已入库，可用本机副本、QQ 或库内原文件显式修复。
+本版重点：Obsidian 独立笔记、原生格式与可扩展分类目录。每份资料在左侧
+资料库/学科/类型 下是可直接打开的独立 Markdown；PDF/图片原生嵌入，DOCX/PPTX/XLSX
+清洗为章节/页/工作表，代码使用安全代码块，旧格式给明确附件入口。YAML 与文件名安全转义，
+清除点引导线、dot-only 行、控制字符、内部 XML 路径与 HTML 注释占位符。
+七类脱敏示范学习成版本化版式画像并逐篇校验；每学科一页精简导航，旧库只读保留。
+QQ real fileUUID not found 会记住不可用，新 file_id 到来才恢复。
 
 本压缩包包含仓库全部内容：
   - 程序：server.py / lib/ / web/ / obsidian_plugin/
+  - 版式：lib/document_view.py / models/vault_style_v1.json / training/vault_style/
   - 启动：start.bat / install.bat / install.sh / 一键登录.bat
   - 安装器：resource-manager-installer.bat（自解压，直接双击）
   - 文档：README.md / docs/（INSTALL.md 为零基础完整教程）/ CHANGELOG / DEVLOG

@@ -106,6 +106,12 @@ def upsert_manifest(cat: dict, rows: list[dict], cfg: dict,
             "summary": old.get("summary", ""), "extract_status": old.get("extract_status", ""),
             "body_chars": old.get("body_chars", 0), "local_path": r.get("local_path", ""),
         }
+        # QQ 文件 UUID 失效（real fileUUID not found）是文件级永久事实；只要刷新拿到
+        # 的还是同一个 file_id 就保留不可用标记，避免导入中心继续谎报“QQ 可下载”。
+        # 若来源后来给出新的 file_id，则自然清除标记并重新允许尝试。
+        if old.get("qq_unavailable") and old.get("file_id") and old.get("file_id") == rec.get("file_id"):
+            rec["qq_unavailable"] = True
+            rec["qq_error"] = str(old.get("qq_error") or "")[:180]
         if old.get("asset") and not Path(config.vault() / old["asset"]).exists():
             rec.update({"downloaded": False, "asset": "", "note": "", "summary": "", "body_chars": 0})
         index[rid] = rec

@@ -3,6 +3,33 @@
 本文件按版本记录对外可见的变化；开发过程详见 [DEVLOG.md](DEVLOG.md)。
 格式：`## [版本] - 日期`，条目用 `新增 / 修复 / 变更 / 文档` 分类。
 
+## [v4.1.0] - 2026-12-20
+
+### 修复
+
+- **Obsidian 笔记正文被抽取噪声污染**：旧模板把 PDF/Office 的机器抽取文本直接塞进阅读区，真实样例里出现点引导线、只有点的行、换页控制字符、word/document.xml 等内部文件名，以及顶部 HTML 注释占位符。v4.1 将“给人阅读的 Markdown”和“供 AI 检索的 raw body”彻底分离。
+- **PDF/图片使用 Obsidian 原生渲染**：PDF 独立笔记直接嵌入原始附件，由 Obsidian 自带 PDF 查看器显示原版；图片同样原生嵌入。点引导线与抽取控制字符不再进入笔记。AI 仍从服务端正文索引读取可提取内容，搜索能力不回退。
+- **Office 清洗为可读结构**：DOCX 按段落/标题/列表生成 Markdown；PPTX 按页输出；XLSX 按工作表与单元格输出；文本/代码用安全 fenced block；旧 DOC/PPT/ZIP 给明确附件卡而不伪造正文。
+- **可靠 YAML 与文件名**：frontmatter 标量改用 JSON 转义，标题引号、反斜杠、路径和特殊字符不会破坏 YAML；清理 Windows 保留名、非法字符、wikilink 敏感字符，稳定短 ID 防同名覆盖。
+- **左侧目录与独立笔记**：每份真实导入资料生成 资料库/学科/类型/原始标题-稳定ID.md，左侧 Files 面板直接展开点开；旧六层 笔记 路径不再生成。附件位于 _附件/学科/类型，00-导航 每个学科一页，不再生成 436 页散乱大纲。
+- **真实健康与迁移校正**：新目标库 QQ群资料知识库 从旧库仅复制真实存在且非空的 15 份资产，SHA256 逐份一致；9 条历史缺失标记被校正。旧库完整保留，不删除、不移动。
+- **QQ 失效 UUID 不再反复误报可下载**：真实失败样例的 get_group_file_url 最终返回 real fileUUID not found（实测 busid 102/100/0 相同），不是 Obsidian 格式问题。导入任务现在记住该文件 UUID 不可用并回传明确原因；刷新拿到同一 file_id 保持不可用，只有拿到新 file_id 才重新开放 QQ 通道。
+
+### 新增
+
+- **示范 → 学习 → 校验机制**：training/vault_style/v1/exemplars.json 提供 PDF、图片、DOCX、PPTX、XLSX、代码、旧格式七类脱敏示范；tools/train_vault_style.py 分析章节顺序、原生嵌入、渲染器和禁用噪声，生成 models/vault_style_v1.json；逐篇 validator 按画像检查真实库。
+- **工具 tools/test_vault_format.py**：临时目录验证独立路径、PDF 嵌入、Office 结构、安全 YAML、特殊文件名、精简导航、重复重建幂等、只清理旧机器文件、缺失资产不造假笔记、新库迁移只复制真实资产且保留旧库。
+
+### 验证
+
+- tools/test_vault_format.py 5/5；tools/test_vault_import.py 9/9；tools/smoke_test.py ALL PASS；tools/test_v3.py 88/88。
+- 真实迁移：15 份原资产 SHA256 全部一致；15 篇独立笔记全部通过格式门禁（9 篇 PDF 原生预览、2 篇 Word 文本、1 篇幻灯片文本、3 篇旧格式附件）；新库真实状态 downloaded=15 / notes=15 / assets=15 / missing_assets=0 / 导航 3 页；旧库仍保留 15 份资产与 15 篇旧笔记。
+- 当前真实导入清单：已抓取 1822、真实完整 15、可尝试 QQ 1805、已知 UUID 失效 2、本机白名单副本可用 60；默认零选择与确认闸门继续通过。
+
+### 文档
+
+- 新增 docs/VAULT_FORMAT_PLAN.md；README、INSTALL、DEVLOG 与发行说明同步独立笔记、原生嵌入和示范版式机制。
+
 ## [v4.0.0] - 2026-12-20
 
 ### 变更

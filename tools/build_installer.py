@@ -53,10 +53,12 @@ def collect() -> list[Path]:
             continue
         rel = p.relative_to(ROOT)
         parts = rel.parts
-        if parts and parts[0] in EXCLUDE_DIRS:
+        # training 整体不打包（可能含本机真实难例）；仅公开的脱敏版式示范集例外。
+        public_style = len(parts) >= 3 and parts[0] == "training" and parts[1] == "vault_style"
+        if parts and parts[0] in EXCLUDE_DIRS and not public_style:
             continue
         # 任意层级的 __pycache__ / .venv 等
-        if any(seg in EXCLUDE_DIRS for seg in parts):
+        if any(seg in EXCLUDE_DIRS for seg in parts) and not public_style:
             continue
         if rel.name in EXCLUDE_FILES:
             continue

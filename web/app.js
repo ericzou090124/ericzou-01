@@ -421,7 +421,7 @@ async function loadVault() {
     const reportHint = v.report_exists ? `<span class="dot">•</span>最近导入 <b>${v.recent}</b> 份` : '';
     const missingHint = v.missing_assets ? `<span class="dot">•</span><span style="color:var(--warn)"><b>${v.missing_assets}</b> 条目录标记缺资产</span>` : '';
     $('#vault-stat').innerHTML = `已入库 <b>${v.downloaded}</b> / ${v.total}<span class="dot">•</span>待导入 <b>${v.pending}</b>${missingHint}${localHint}${reportHint}`;
-    $('#vault-note').textContent = '点「导入到 Obsidian」打开导入中心：可搜索并自由选择全部已抓取资料，逐项查看 QQ、 本机副本与目标库状态；确认后显示实时进度、实际通道和失败原因。';
+    $('#vault-note').textContent = 'v4.1：每份资料在左侧「资料库 → 学科 → 类型」独立成篇；PDF/图片原生嵌入，Office 清洗排版，旧格式明确附件入口。点「导入到 Obsidian」进入全量自由选择的导入中心。';
   } catch (e) { $('#vault-stat').textContent = '库状态读取失败：' + e.message; }
 }
 
@@ -445,7 +445,7 @@ function vaultResultModal(r) {
       `<div class="grow-row"><span>${esc(k)}</span><span class="badge">+${n} 份 🆕</span></div>`).join('')
       : '<div class="muted" style="padding:6px">本次没有新增文件</div>'}</div>
     <div class="muted" style="margin-top:10px">报告：<b>${esc(r.report || '00-本次导入.md')}</b>（在 Obsidian 里打开即是第一页）。
-      正文全文已写入每篇笔记，库内 AI 可读取全部已导入内容；未下载条目仍只有元数据。</div>
+      抽取正文保留供库内 AI；笔记按原格式原生嵌入或清洗排版；未下载条目仍只有元数据。</div>
     <div class="actions">
       <button class="btn" id="vr-folder">打开库文件夹</button>
       <button class="btn primary" id="vr-open">在 Obsidian 打开报告</button>

@@ -22,6 +22,7 @@
   const REASON_LABEL = {
     qq_offline_no_local: 'QQ 离线且没有本机副本', local_copy_missing: '本机副本不可用',
     no_available_channel: '当前没有可用来源', not_in_catalog: '已不在当前抓取目录',
+    qq_file_unavailable: 'QQ 文件 UUID 已失效，需重新分享或用本机副本',
     already_imported: '目标库中已完整入库',
   };
   const CHANNEL_LABEL = { local: '本机副本', qq: 'QQ 下载', vault: '库内原文件修复' };
@@ -126,6 +127,7 @@
     if (x.status === 'imported') a.push('<span class="ic-badge ok">已入库</span>');
     if (x.status === 'repair') a.push('<span class="ic-badge repair">仅重建笔记</span>');
     if (x.status === 'missing') a.push('<span class="ic-badge danger">资产缺失</span>');
+    if (x.qq_unavailable && !x.qq_ready) a.push('<span class="ic-badge danger" title="QQ 返回 real fileUUID not found；刷新拿到同一 file_id 时不会再次误报可下载">QQ 文件已失效</span>');
     (x.channels || []).forEach(function (c) {
       if (c === 'local') a.push('<span class="ic-badge local" title="白名单目录中文件名精确匹配">本机副本</span>');
       if (c === 'qq') a.push('<span class="ic-badge qq" title="QQ 在线，可尝试获取直链">QQ 下载</span>');

@@ -25,6 +25,7 @@
   （本节全部只读，不触发真实 NapCat 重启或换号）
 """
 import os
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -482,10 +483,28 @@ def main():
     _vq = _vault.search("四六级真题", cat, limit=5)
     if "items" not in _vq or "answer" not in _vq:
         fail("[24] /api/vault/search 背后检索结构异常")
-    if _vs["downloaded"] and _vs["notes"] and not _vq["found"]:
-        fail("[24] 库里已有笔记，但「四六级真题」库内检索未命中")
+    _probe = ""
+    if _vs["downloaded"] and _vs["notes"]:
+        for _x in catalog.items(cat):
+            if not _x.get("downloaded"):
+                continue
+            _bp = index.body_path(_x["id"])
+            if not _bp.is_file():
+                continue
+            _body = _bp.read_text(encoding="utf-8", errors="replace")
+            _m = re.search(r"[A-Za-z]{5,}|[\u4e00-\u9fff]{3,}", _body)
+            if _m:
+                _probe = _m.group(0)
+                break
+        if not _probe:
+            fail("[24] 已导入正文里找不到可检索样本")
+        else:
+            _hit = _vault.search(_probe, cat, limit=5)
+            if not _hit.get("found"):
+                fail(f"[24] 库内正文可提取但检索不到真实样本词 {_probe}")
+            print(f"[24] 库内正文检索 OK：样本词命中 {_hit.get('matched')} 份")
     print(f"[24] 库状态 OK：{_vs['name']} 已入库 {_vs['downloaded']} / 笔记 {_vs['notes']}"
-          f" / 大纲 {_vs['outlines']}；库内检索 found={_vq['found']}")
+          f" / 导航 {_vs['outlines']}；固定词 found={_vq['found']}")
 
     # v3.4.0 修复：线程级只读连接不能被 close，同线程连续 3 次检索都必须正常
     try:
@@ -543,11 +562,21 @@ def main():
          else _no_body).append(_x36)
     if _dl and not _with_body:
         fail("[27] 所有已导入资料都读不到正文（正文抽取链路整体失效）")
+    from lib import document_view as _dv
+    for _xfmt in _dl:
+        _np = config.vault() / _xfmt["note"]
+        _fmt = _dv.validate_generated_note(_np.read_text(encoding="utf-8"), _xfmt) if _np.is_file() else {"ok": False, "errors": ["missing note"]}
+        if not _fmt["ok"]:
+            fail(f"[27] v5 笔记格式门禁失败：{_xfmt.get('ext')} {_fmt['errors']}")
     if _with_body:
         _ct = _vault.content(_with_body[0]["id"], cat)
         _note_path = config.vault() / _with_body[0]["note"]
-        if _note_path.is_file() and "## 正文全文" not in _note_path.read_text(encoding="utf-8"):
-            fail("[27] 笔记未写入完整正文（Obsidian 全局搜索会漏内容）")
+        _text = _note_path.read_text(encoding="utf-8") if _note_path.is_file() else ""
+        if Path(_with_body[0]["name"]).suffix.lower() in (".pdf", ".png", ".jpg", ".jpeg"):
+            if f"![[{_with_body[0]['asset']}]]" not in _text:
+                fail("[27] PDF/图片笔记缺 Obsidian 原生嵌入")
+        elif not _text.strip():
+            fail("[27] 可读文档笔记为空")
     else:
         _ct = {}
     # v3.6.0：扫描件 / .zip / 旧版 .doc 本来就抽不出正文，接口必须如实说明，不能谎报「已读取全文」

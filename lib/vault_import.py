@@ -110,7 +110,7 @@ def inventory(cat: dict, source: dict | None = None, qq_state: dict | None = Non
         else:
             if local:
                 channels.append("local")
-            if qq_ready_global and x.get("file_id"):
+            if qq_ready_global and x.get("file_id") and not x.get("qq_unavailable"):
                 channels.append("qq")
             if x.get("downloaded"):
                 status = "missing"
@@ -120,7 +120,7 @@ def inventory(cat: dict, source: dict | None = None, qq_state: dict | None = Non
                 reason = "ready"
             else:
                 status = "unavailable"
-                reason = "no_available_channel"
+                reason = "qq_file_unavailable" if x.get("qq_unavailable") else "no_available_channel"
         ext = str(x.get("ext") or Path(str(x.get("name") or "")).suffix).lower()
         size_bytes = int((local or {}).get("size_bytes") or x.get("size_bytes") or 0)
         item = {
@@ -133,7 +133,7 @@ def inventory(cat: dict, source: dict | None = None, qq_state: dict | None = Non
             "channels": channels, "selectable": status != "imported" and bool(channels),
             "reason_code": reason, "asset_ok": probe["asset_ok"], "note_ok": probe["note_ok"],
             "body_ok": probe["body_ok"], "local_ready": "local" in channels,
-            "qq_ready": "qq" in channels,
+            "qq_ready": "qq" in channels, "qq_unavailable": bool(x.get("qq_unavailable")),
         }
         items.append(item)
         summary["total"] += 1
@@ -244,7 +244,9 @@ class ImportService:
             if not steps:
                 code = ("qq_offline_no_local" if channel == "qq" and not inv["source"]["online"] else
                         "local_copy_missing" if channel == "local" else
-                        "qq_offline_no_local" if not inv["source"]["online"] else "no_available_channel")
+                        "qq_offline_no_local" if not inv["source"]["online"] else
+                        (item.get("reason_code") if item.get("reason_code") in ("qq_file_unavailable", "no_available_channel")
+                         else "no_available_channel"))
                 blocked.append({"id": iid, "reason_code": code})
                 continue
             tasks.append({"id": iid, "action": "import", "steps": steps})
@@ -353,6 +355,7 @@ class ImportService:
         if action == "repair" or steps == ["vault"]:
             return self._repair_from_asset(x)
         attempts: list[dict] = []
+        qq_uuid_invalid = False
         last: dict = {"id": iid, "name": x.get("name", ""), "ok": False, "error": "没有可用通道"}
         for channel in steps:
             if channel == "local":
@@ -369,6 +372,12 @@ class ImportService:
             else:
                 res = {"ok": False, "error": f"未知通道 {channel}"}
             attempts.append({"channel": channel, "ok": bool(res.get("ok")), "error": str(res.get("error") or "")})
+            if channel == "qq" and not res.get("ok"):
+                err = str(res.get("error") or "")
+                if "fileUUID not found" in err or "file uuid not found" in err.lower():
+                    qq_uuid_invalid = True
+                    x["qq_unavailable"] = True
+                    x["qq_error"] = err[:180]
             last = dict(res)
             if res.get("ok"):
                 last.update({"channel": channel, "action": action, "attempts": attempts})
@@ -377,6 +386,9 @@ class ImportService:
         last.update({"id": iid, "name": x.get("name", ""), "ok": False, "action": action,
                      "attempts": attempts, "code": "all_channels_failed",
                      "error": "；".join(f"{a['channel']}: {a['error']}" for a in attempts if a.get("error")) or str(last.get("error") or "导入失败")})
+        if qq_uuid_invalid:
+            last["code"] = "qq_file_unavailable"
+            last["error"] += "（QQ 返回该文件 UUID 已失效；需群内重新分享、刷新来源拿到新 file_id，或改用本机副本）"
         return last
 
     def _repair_from_asset(self, x: dict) -> dict:
@@ -429,6 +441,8 @@ class ImportService:
                 if ok:
                     catalog.save(cat)
                     index.sync(cat)
+                elif result.get("code") == "qq_file_unavailable":
+                    catalog.save(cat)
                 with self.lock:
                     job = self.jobs[job_id]
                     job["results"].append(result)

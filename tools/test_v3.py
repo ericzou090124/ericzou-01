@@ -239,7 +239,19 @@ def main() -> int:
               vq.get("ok") and isinstance(vq.get("items"), list) and "answer" in vq,
               f"found={vq.get('found')} pool={vq.get('total')}")
         if vs.get("downloaded") and vs.get("notes"):
-            check("库内已有笔记时能检索到资料", bool(vq.get("items")), f"matched={vq.get('matched')}")
+            probe = ""
+            for item in server.CAT.get("items", []):
+                if not item.get("downloaded"):
+                    continue
+                ct = get("/api/vault/content?id=" + urllib.parse.quote(item["id"]))[2]
+                m = re.search(r"[A-Za-z]{5,}|[\u4e00-\u9fff]{3,}", ct.get("body") or "")
+                if m:
+                    probe = m.group(0)
+                    break
+            vq_probe = get("/api/vault/search?q=" + urllib.parse.quote(probe) + "&limit=5")[2] if probe else {}
+            check("库内已有正文时能按真实样本词检索到资料",
+                  bool(probe) and bool(vq_probe.get("items")),
+                  f"probe={probe!r} matched={vq_probe.get('matched')}")
 
         ls = get("/api/local/scan")[2]
         check("/api/local/scan 只读盘点可用",
